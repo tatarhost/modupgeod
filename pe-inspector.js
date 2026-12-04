@@ -241,9 +241,7 @@
           pe:parsePE(entry.data)
         });
       } catch (error) {
-        if (String(error.message).indexOf("Not a Windows PE file") === -1) {
-          parseErrors.push({path:path, message:error.message || String(error)});
-        }
+        parseErrors.push({path:path, message:error.message || String(error)});
       }
     });
 
