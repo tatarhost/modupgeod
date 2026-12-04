@@ -668,7 +668,7 @@
       });
 
 
-      // Binary package editor: all archive operations stay in this browser.
+      // Full local .geode package editor.
       const sourceMode = document.getElementById("source-mode");
       const binaryMode = document.getElementById("binary-mode");
       const sourceTab = document.getElementById("mode-source-button");
@@ -688,21 +688,44 @@
 
       const packageForm = document.getElementById("package-form");
       const packageArchiveInput = document.getElementById("package-archive");
-      const packageLibrarySelect = document.getElementById("package-library-entry");
-      const packageReplacementInput = document.getElementById("package-replacement");
       const packageGdSelect = document.getElementById("package-gd-version");
       const packageGeodeSelect = document.getElementById("package-geode-version");
       const packageTargetSelect = document.getElementById("package-target");
+      const packageFileSearch = document.getElementById("package-file-search");
+      const packageFileList = document.getElementById("package-file-list");
+      const packageFileCount = document.getElementById("package-file-count");
+      const packageSelectedName = document.getElementById("package-selected-name");
+      const packageSelectedType = document.getElementById("package-selected-type");
+      const packageEditorEmpty = document.getElementById("package-editor-empty");
+      const packageTextEditor = document.getElementById("package-text-editor");
+      const packageHexEditor = document.getElementById("package-hex-editor");
+      const packageTextActions = document.getElementById("package-text-actions");
+      const packageFileActions = document.getElementById("package-file-actions");
+      const packageRenameInput = document.getElementById("package-rename-input");
+      const packageAddFiles = document.getElementById("package-add-files");
+      const packageAddButton = document.getElementById("package-add-button");
+      const packageReplacement = document.getElementById("package-replacement");
       const packagePreview = document.getElementById("package-preview");
       const packageButton = document.getElementById("package-button");
       const packageStatus = document.getElementById("package-status");
       const packageStatusTitle = document.getElementById("package-status-title");
       const packageStatusText = document.getElementById("package-status-text");
       const packageDownload = document.getElementById("package-download");
+
+      const textExtensions = new Set([
+        "json", "txt", "md", "xml", "yaml", "yml", "ini", "cfg", "conf",
+        "toml", "plist", "html", "htm", "css", "js", "ts", "cpp", "c",
+        "h", "hpp", "cmake", "log", "csv", "svg", "lua", "py", "sh",
+        "bat", "properties", "strings", "gradle", "gitignore"
+      ]);
+      const validProfiles = {"2.2081":"5.11.2", "2.2091":"6.0.0"};
       let packageZip = null;
       let packageModPath = null;
       let packageMetadata = null;
+      let selectedPath = null;
+      let textDirty = false;
       let lastPackageUrl = null;
+      let packageEntries = [];
 
       function packageMessage(state, title, message) {
         packageStatus.classList.add("visible");
@@ -713,17 +736,220 @@
         packageDownload.removeAttribute("href");
       }
 
-      function packageCompatibility() {
-        const versions = {
-          "2.2081": "5.11.2",
-          "2.2091": "6.0.0"
-        };
-        packageGeodeSelect.value = versions[packageGdSelect.value];
+      function safePackagePath(path) {
+        if (typeof path !== "string" || !path.trim()) return false;
+        if (path.startsWith("/") || path.includes("\\") || path.includes("\0")) return false;
+        const parts = path.split("/");
+        return parts.every((part) => part !== ".." && part !== "." && part.length > 0);
       }
-      packageGdSelect.addEventListener("change", packageCompatibility);
+
+      function extensionOf(path) {
+        const leaf = path.split("/").pop() || "";
+        const index = leaf.lastIndexOf(".");
+        return index < 0 ? "" : leaf.slice(index + 1).toLowerCase();
+      }
+
+      function byteHexPreview(bytes) {
+        const limit = Math.min(bytes.length, 384);
+        const lines = [];
+        for (let offset = 0; offset < limit; offset += 16) {
+          const slice = bytes.slice(offset, Math.min(offset + 16, limit));
+          const hex = Array.from(slice, (value) => value.toString(16).padStart(2, "0")).join(" ");
+          const ascii = Array.from(slice, (value) => value >= 32 && value <= 126 ? String.fromCharCode(value) : ".");
+          lines.push(offset.toString(16).padStart(8, "0") + "  " + hex.padEnd(47, " ") + "  " + ascii.join(""));
+        }
+        if (bytes.length > limit) lines.push("… показаны первые " + limit + " байт из " + bytes.length);
+        return lines.join("\n");
+      }
+
+      function renderFileList() {
+        packageFileList.textContent = "";
+        const query = packageFileSearch.value.trim().toLowerCase();
+        const visible = packageEntries.filter((path) => path.toLowerCase().includes(query));
+        packageFileCount.textContent = packageEntries.length + " файлов";
+        if (!visible.length) {
+          const empty = document.createElement("div");
+          empty.className = "editor-empty";
+          empty.textContent = "Совпадений нет.";
+          packageFileList.appendChild(empty);
+          return;
+        }
+        for (const path of visible) {
+          const button = document.createElement("button");
+          button.type = "button";
+          button.className = "editor-file" + (path === selectedPath ? " active" : "");
+          button.textContent = (path === packageModPath ? "▣ " : "") + path;
+          button.title = path;
+          button.addEventListener("click", () => openPackageFile(path));
+          packageFileList.appendChild(button);
+        }
+      }
+
+      function hideEditorPanels() {
+        packageEditorEmpty.hidden = false;
+        packageTextEditor.hidden = true;
+        packageHexEditor.hidden = true;
+        packageTextActions.hidden = true;
+        packageFileActions.hidden = true;
+      }
+
+      async function openPackageFile(path) {
+        if (!packageZip || !packageZip.file(path)) return;
+        if (textDirty && selectedPath && !window.confirm("Есть несохранённые изменения текста. Переключиться без сохранения?")) return;
+        textDirty = false;
+        selectedPath = path;
+        const entry = packageZip.file(path);
+        const bytes = await entry.async("uint8array");
+        const extension = extensionOf(path);
+        const isTextCandidate = textExtensions.has(extension) || path.endsWith("mod.json");
+        packageSelectedName.textContent = path;
+        packageSelectedType.textContent = bytes.length.toLocaleString("ru-RU") + " байт · " + (isTextCandidate ? "текстовый файл" : "бинарный файл");
+        packageRenameInput.value = path;
+        packageEditorEmpty.hidden = true;
+        packageFileActions.hidden = false;
+        packageTextActions.hidden = true;
+        packageTextEditor.hidden = true;
+        packageHexEditor.hidden = true;
+
+        if (isTextCandidate && bytes.length <= 2 * 1024 * 1024) {
+          try {
+            const decoded = new TextDecoder("utf-8", {fatal:true}).decode(bytes);
+            if (decoded.includes("\0")) throw new Error("Binary content");
+            packageTextEditor.value = decoded;
+            packageTextEditor.hidden = false;
+            packageTextActions.hidden = false;
+            packageSelectedType.textContent = bytes.length.toLocaleString("ru-RU") + " байт · UTF-8";
+          } catch (_) {
+            packageHexEditor.value = byteHexPreview(bytes);
+            packageHexEditor.hidden = false;
+            packageSelectedType.textContent = bytes.length.toLocaleString("ru-RU") + " байт · бинарный файл";
+          }
+        } else {
+          packageHexEditor.value = byteHexPreview(bytes);
+          packageHexEditor.hidden = false;
+        }
+
+        const protectedFile = path === packageModPath;
+        document.getElementById("package-delete-button").disabled = protectedFile;
+        document.getElementById("package-rename-button").disabled = protectedFile;
+        renderFileList();
+      }
+
+      function saveTextFile() {
+        if (!packageZip || !selectedPath || packageTextEditor.hidden) return;
+        packageZip.file(selectedPath, packageTextEditor.value, {date: new Date()});
+        textDirty = false;
+        packageMessage("success", "Текст сохранён", "Изменения файла " + selectedPath + " добавлены в пакет. Для скачивания нажми «Собрать .geode».");
+        packageSelectedType.textContent = new TextEncoder().encode(packageTextEditor.value).length.toLocaleString("ru-RU") + " байт · изменён";
+      }
+
+      packageTextEditor.addEventListener("input", () => { textDirty = true; });
+      document.getElementById("package-save-text").addEventListener("click", saveTextFile);
+      document.getElementById("package-reset-text").addEventListener("click", () => {
+        if (selectedPath) openPackageFile(selectedPath);
+      });
+      packageFileSearch.addEventListener("input", renderFileList);
+
+      document.getElementById("package-rename-button").addEventListener("click", async () => {
+        if (!packageZip || !selectedPath || selectedPath === packageModPath) return;
+        const newPath = packageRenameInput.value.trim();
+        if (!safePackagePath(newPath)) {
+          packageMessage("error", "Неверный путь", "Используй относительный путь внутри пакета. Нельзя использовать пустые имена, точки и переходы ../.");
+          return;
+        }
+        if (newPath === selectedPath) return;
+        if (packageZip.file(newPath) && !window.confirm("Файл с таким именем уже есть. Перезаписать его?")) return;
+        try {
+          if (textDirty) saveTextFile();
+          const bytes = await packageZip.file(selectedPath).async("uint8array");
+          packageZip.file(newPath, bytes, {binary:true, date:new Date()});
+          packageZip.remove(selectedPath);
+          selectedPath = newPath;
+          packageEntries = Object.keys(packageZip.files).filter((path) => !packageZip.files[path].dir).sort();
+          renderFileList();
+          await openPackageFile(newPath);
+          packageMessage("success", "Файл переименован", "Новый путь: " + newPath);
+        } catch (error) {
+          packageMessage("error", "Не удалось переименовать", error.message || "Ошибка записи в архив.");
+        }
+      });
+
+      document.getElementById("package-delete-button").addEventListener("click", () => {
+        if (!packageZip || !selectedPath || selectedPath === packageModPath) return;
+        if (!window.confirm("Удалить файл из пакета?\n" + selectedPath)) return;
+        packageZip.remove(selectedPath);
+        selectedPath = null;
+        textDirty = false;
+        packageEntries = Object.keys(packageZip.files).filter((path) => !packageZip.files[path].dir).sort();
+        packageSelectedName.textContent = "Файл не выбран";
+        packageSelectedType.textContent = "—";
+        hideEditorPanels();
+        renderFileList();
+        packageMessage("success", "Файл удалён", "Удаление будет записано в новый пакет после сборки.");
+      });
+
+      document.getElementById("package-replace-button").addEventListener("click", () => {
+        if (selectedPath) packageReplacement.click();
+      });
+      packageReplacement.addEventListener("change", async () => {
+        if (!packageZip || !selectedPath || !packageReplacement.files || !packageReplacement.files[0]) return;
+        const newFile = packageReplacement.files[0];
+        try {
+          if (textDirty) saveTextFile();
+          if (newFile.size > 200 * 1024 * 1024) throw new Error("Новый файл больше 200 МБ.");
+          if (/\.(dll|so|dylib)$/i.test(selectedPath) && extensionOf(selectedPath) !== extensionOf(newFile.name)) {
+            throw new Error("Расширение новой библиотеки должно совпадать с расширением выбранной.");
+          }
+          packageZip.file(selectedPath, newFile, {binary:true, date:new Date()});
+          await openPackageFile(selectedPath);
+          packageMessage("success", "Файл заменён", "В пакете теперь используется: " + newFile.name);
+        } catch (error) {
+          packageMessage("error", "Не удалось заменить файл", error.message || "Проверь выбранный файл.");
+        } finally {
+          packageReplacement.value = "";
+        }
+      });
+
+      packageAddButton.addEventListener("click", () => packageAddFiles.click());
+      packageAddFiles.addEventListener("change", async () => {
+        if (!packageZip || !packageAddFiles.files) return;
+        try {
+          for (const newFile of Array.from(packageAddFiles.files)) {
+            const path = newFile.webkitRelativePath || newFile.name;
+            if (!safePackagePath(path)) throw new Error("Недопустимый путь файла: " + path);
+            if (packageZip.file(path) && !window.confirm("Заменить существующий файл " + path + "?")) continue;
+            packageZip.file(path, newFile, {binary:true, date:new Date()});
+          }
+          packageEntries = Object.keys(packageZip.files).filter((path) => !packageZip.files[path].dir).sort();
+          renderFileList();
+          packageMessage("success", "Файлы добавлены", "Количество файлов в пакете: " + packageEntries.length + ".");
+        } catch (error) {
+          packageMessage("error", "Не удалось добавить файлы", error.message || "Проверь выбранные файлы.");
+        } finally {
+          packageAddFiles.value = "";
+        }
+      });
+
+      function syncPackageVersionsFromMetadata() {
+        if (!packageMetadata) return;
+        const gd = packageMetadata.gd;
+        let current = "";
+        if (typeof gd === "string") current = gd;
+        else if (gd && typeof gd === "object") {
+          current = gd.android || gd.win || gd.mac || gd.ios || "";
+        }
+        const foundGD = Object.keys(validProfiles).find((version) => String(current) === version);
+        if (foundGD) {
+          packageGdSelect.value = foundGD;
+          packageGeodeSelect.value = validProfiles[foundGD];
+        }
+      }
+
+      packageGdSelect.addEventListener("change", () => {
+        packageGeodeSelect.value = validProfiles[packageGdSelect.value];
+      });
       packageGeodeSelect.addEventListener("change", () => {
-        const match = Object.keys({"2.2081":"5.11.2","2.2091":"6.0.0"})
-          .find((gd) => (gd === "2.2081" ? "5.11.2" : "6.0.0") === packageGeodeSelect.value);
+        const match = Object.keys(validProfiles).find((version) => validProfiles[version] === packageGeodeSelect.value);
         if (match) packageGdSelect.value = match;
       });
 
@@ -731,69 +957,70 @@
         packageZip = null;
         packageModPath = null;
         packageMetadata = null;
-        packageLibrarySelect.innerHTML = '<option value="">Читаю архив…</option>';
-        packageLibrarySelect.disabled = true;
+        selectedPath = null;
+        textDirty = false;
+        packageEntries = [];
+        packageFileList.textContent = "";
+        packageFileCount.textContent = "Открываю пакет…";
+        packageSelectedName.textContent = "Файл не выбран";
+        packageSelectedType.textContent = "—";
+        hideEditorPanels();
         packagePreview.textContent = "Проверяю содержимое .geode…";
-        packageMessage("working", "Читаю архив", "Файл открывается только в этом браузере.");
         try {
-          if (!window.JSZip) throw new Error("Не загрузилась ZIP-библиотека. Обнови страницу и попробуй снова.");
+          if (!window.JSZip) throw new Error("ZIP-библиотека JSZip не загрузилась. Перезагрузи страницу и проверь подключение.");
           const archiveFile = packageArchiveInput.files && packageArchiveInput.files[0];
           if (!archiveFile) throw new Error("Выбери файл .geode.");
           if (!archiveFile.name.toLowerCase().endsWith(".geode")) throw new Error("Ожидается файл с расширением .geode.");
-          if (archiveFile.size > 200 * 1024 * 1024) throw new Error("Размер пакета превышает лимит 200 МБ.");
+          if (archiveFile.size > 200 * 1024 * 1024) throw new Error("Файл больше 200 МБ. Уменьши пакет перед открытием.");
 
-          packageZip = await JSZip.loadAsync(archiveFile, {checkCRC32: false});
+          packageZip = await JSZip.loadAsync(archiveFile, {checkCRC32:false, createFolders:false});
           const files = Object.keys(packageZip.files).filter((path) => !packageZip.files[path].dir);
+          const invalidPath = files.find((path) => !safePackagePath(path));
+          if (invalidPath) throw new Error("В архиве есть недопустимый путь: " + invalidPath);
           const expandedBytes = files.reduce((total, path) => {
             const entry = packageZip.files[path];
             return total + (entry._data && Number(entry._data.uncompressedSize) || 0);
           }, 0);
-          if (expandedBytes > 500 * 1024 * 1024) {
-            throw new Error("Распакованный размер архива превышает ограничение 500 МБ.");
-          }
+          if (expandedBytes > 500 * 1024 * 1024) throw new Error("Распакованный размер архива больше 500 МБ.");
           packageModPath = files.includes("mod.json") ? "mod.json" : files.find((path) => path.endsWith("/mod.json"));
-          if (!packageModPath) throw new Error("В архиве не найден mod.json. Это может быть неподдерживаемый или повреждённый пакет.");
+          if (!packageModPath) throw new Error("В архиве не найден mod.json. Формат пакета не поддерживается.");
 
-          const metadataText = await packageZip.file(packageModPath).async("string");
-          packageMetadata = JSON.parse(metadataText);
-          const libraries = files.filter((path) => /\.(dll|so|dylib)$/i.test(path));
-          if (!libraries.length) throw new Error("В архиве не найдены библиотеки .dll, .so или .dylib.");
-
-          packageLibrarySelect.innerHTML = "";
-          for (const path of libraries) {
-            const option = document.createElement("option");
-            option.value = path;
-            option.textContent = path;
-            packageLibrarySelect.appendChild(option);
+          packageMetadata = JSON.parse(await packageZip.file(packageModPath).async("string"));
+          if (!packageMetadata || typeof packageMetadata !== "object" || Array.isArray(packageMetadata)) {
+            throw new Error("mod.json должен содержать JSON-объект.");
           }
-          packageLibrarySelect.disabled = false;
+          packageEntries = files.sort();
+          syncPackageVersionsFromMetadata();
+          renderFileList();
 
-          const gdText = typeof packageMetadata.gd === "string"
-            ? packageMetadata.gd
-            : JSON.stringify(packageMetadata.gd || {});
+          const libraries = files.filter((path) => /\.(dll|so|dylib)$/i.test(path));
           packagePreview.textContent = "";
-          const previewTitle = document.createElement("strong");
-          previewTitle.textContent = "Пакет прочитан";
-          packagePreview.appendChild(previewTitle);
-          const previewRows = [
+          const title = document.createElement("strong");
+          title.textContent = "Пакет открыт";
+          packagePreview.appendChild(title);
+          const rows = [
             "ID: " + String(packageMetadata.id || "не указан"),
-            "Имя: " + String(packageMetadata.name || "не указано"),
+            "Название: " + String(packageMetadata.name || "не указано"),
+            "Версия мода: " + String(packageMetadata.version || "не указана"),
             "Geode: " + String(packageMetadata.geode || "не указан"),
-            "GD: " + gdText,
-            "Библиотеки: " + libraries.length + " — выбери одну выше."
+            "Файлов: " + files.length,
+            "Библиотек: " + libraries.length
           ];
-          for (const row of previewRows) {
+          for (const row of rows) {
             packagePreview.appendChild(document.createElement("br"));
             packagePreview.appendChild(document.createTextNode(row));
           }
-          packageMessage("success", "Архив прочитан", "Найден mod.json и " + libraries.length + " библиотек. Файл пока не изменён.");
+          packageMessage("success", "Пакет успешно открыт", "Выбери файл слева. Версии можно изменить без замены DLL.");
+          if (packageEntries.length) await openPackageFile(packageEntries[0]);
         } catch (error) {
           packageZip = null;
           packageModPath = null;
           packageMetadata = null;
-          packageLibrarySelect.innerHTML = '<option value="">Архив не прочитан</option>';
-          packagePreview.textContent = error.message || "Не удалось прочитать .geode.";
-          packageMessage("error", "Не удалось открыть пакет", error.message || "Проверь выбранный файл.");
+          packageEntries = [];
+          packageFileCount.textContent = "Архив не прочитан";
+          packageFileList.textContent = "Не удалось прочитать пакет.";
+          packagePreview.textContent = error.message || "Не удалось открыть .geode.";
+          packageMessage("error", "Ошибка открытия пакета", error.message || "Проверь выбранный файл.");
         }
       });
 
@@ -802,84 +1029,64 @@
         packageButton.disabled = true;
         packageButton.textContent = "Собираю пакет…";
         try {
-          if (!packageZip || !packageMetadata || !packageModPath) {
-            throw new Error("Сначала выбери и дождись проверки исходного .geode-файла.");
-          }
-          const libraryPath = packageLibrarySelect.value;
-          if (!libraryPath || !packageZip.file(libraryPath)) {
-            throw new Error("Выбери библиотеку внутри архива.");
-          }
-          const replacement = packageReplacementInput.files && packageReplacementInput.files[0];
-          if (!replacement) throw new Error("Выбери новую DLL / SO / DYLIB.");
-          if (replacement.size > 100 * 1024 * 1024) throw new Error("Размер новой библиотеки превышает лимит 100 МБ.");
+          if (!packageZip || !packageMetadata || !packageModPath) throw new Error("Сначала открой .geode.");
+          if (textDirty) saveTextFile();
+          const metadataText = await packageZip.file(packageModPath).async("string");
+          const nextMetadata = JSON.parse(metadataText);
+          const gdVersion = packageGdSelect.value;
+          const geodeVersion = packageGeodeSelect.value;
+          if (validProfiles[gdVersion] !== geodeVersion) throw new Error("Выбери совместимую пару Geometry Dash / Geode.");
 
-          const targetExtension = libraryPath.split(".").pop().toLowerCase();
-          const replacementExtension = replacement.name.split(".").pop().toLowerCase();
-          if (targetExtension !== replacementExtension) {
-            throw new Error("Расширение новой библиотеки должно совпадать с выбранным файлом внутри .geode.");
-          }
+          let geodeValue = String(nextMetadata.geode || "");
+          nextMetadata.geode = geodeValue.startsWith("v") ? "v" + geodeVersion : geodeVersion;
 
-          const gd = packageGdSelect.value;
-          const geode = packageGeodeSelect.value;
-          const validProfiles = {"2.2081":"5.11.2","2.2091":"6.0.0"};
-          if (validProfiles[gd] !== geode) throw new Error("Выбери совместимую пару версий GD и Geode.");
           const platformKey = {
-            Android64: "android",
-            Android32: "android",
-            Win64: "win",
-            MacOS: "mac",
-            iOS: "ios"
+            Android64:"android",
+            Android32:"android",
+            Win64:"win",
+            MacOS:"mac",
+            iOS:"ios"
           }[packageTargetSelect.value];
 
-          const nextMetadata = JSON.parse(JSON.stringify(packageMetadata));
-          const oldGeode = String(nextMetadata.geode || "");
-          nextMetadata.geode = oldGeode.startsWith("v") ? "v" + geode : geode;
-
-          let gdVersions = nextMetadata.gd;
-          if (typeof gdVersions === "string") {
-            gdVersions = {win: gdVersions, mac: gdVersions, android: gdVersions, ios: gdVersions};
+          let gdValues = nextMetadata.gd;
+          if (typeof gdValues === "string") {
+            gdValues = {win:gdValues, mac:gdValues, android:gdValues, ios:gdValues};
           }
-          if (!gdVersions || typeof gdVersions !== "object" || Array.isArray(gdVersions)) {
-            throw new Error("Поле gd в mod.json имеет неподдерживаемый формат.");
-          }
-          gdVersions[platformKey] = gd;
-          nextMetadata.gd = gdVersions;
+          if (!gdValues || typeof gdValues !== "object" || Array.isArray(gdValues)) gdValues = {};
+          gdValues[platformKey] = gdVersion;
+          nextMetadata.gd = gdValues;
 
-          packageZip.file(packageModPath, JSON.stringify(nextMetadata, null, 2) + "\n");
-          packageZip.file(libraryPath, await replacement.arrayBuffer(), {
-            binary: true,
-            date: packageZip.files[libraryPath].date || new Date()
-          });
+          packageZip.file(packageModPath, JSON.stringify(nextMetadata, null, 2) + "\n", {date:new Date()});
+          packageMessage("working", "Упаковываю .geode", "Обновлены версии в mod.json. DLL и другие библиотеки останутся без изменений, если ты их отдельно не заменил.");
 
-          packageMessage("working", "Формирую .geode", "Обновляю mod.json и упаковываю выбранную библиотеку…");
           const blob = await packageZip.generateAsync({
-            type: "blob",
-            mimeType: "application/octet-stream",
-            compression: "DEFLATE",
-            compressionOptions: {level: 6}
+            type:"blob",
+            mimeType:"application/octet-stream",
+            compression:"DEFLATE",
+            compressionOptions:{level:6}
           }, (progress) => {
-            packageStatusText.textContent = "Упаковка архива: " + Math.round(progress.percent) + "%";
+            packageStatusText.textContent = "Сборка архива: " + Math.round(progress.percent) + "%";
           });
 
           if (lastPackageUrl) URL.revokeObjectURL(lastPackageUrl);
           lastPackageUrl = URL.createObjectURL(blob);
           const safeId = String(nextMetadata.id || "modified-mod").replace(/[^a-z0-9._-]/gi, "_");
-          const outputName = safeId + "-modified-gd-" + gd + "-geode-" + geode + ".geode";
+          const outputName = safeId + "-gd-" + gdVersion + "-geode-" + geodeVersion + ".geode";
           packageDownload.href = lastPackageUrl;
           packageDownload.download = outputName;
           packageDownload.hidden = false;
           packageStatus.classList.add("visible");
           packageStatus.dataset.state = "success";
-          packageStatusTitle.textContent = "Новый .geode готов";
+          packageStatusTitle.textContent = "Новый .geode собран";
           packageStatusText.textContent =
-            "Заменён файл " + libraryPath + ". Обновлены Geode " + geode +
-            " и GD " + gd + " для платформы " + packageTargetSelect.value +
-            ". Тестирование совместимости не выполнялось.";
+            "Пакет " + outputName + " готов. Файлов внутри: " +
+            Object.keys(packageZip.files).filter((path) => !packageZip.files[path].dir).length +
+            ". Бинарная совместимость не проверялась — протестируй мод в игре.";
         } catch (error) {
-          packageMessage("error", "Не удалось собрать пакет", error.message || "Проверь файлы и настройки.");
+          packageMessage("error", "Не удалось собрать пакет", error.message || "Проверь настройки и содержимое mod.json.");
         } finally {
           packageButton.disabled = false;
-          packageButton.textContent = "Собрать изменённый .geode →";
+          packageButton.textContent = "Собрать .geode →";
         }
       });
 
