@@ -776,6 +776,8 @@
         if (badCount) {
           chip.textContent = "ISSUES FOUND";
           chip.classList.add("bad");
+        } else if (external.length) {
+          chip.textContent = "CHECK INCOMPLETE";
         } else if (parsed.length) {
           chip.textContent = "STATIC CHECK OK";
           chip.classList.add("good");
@@ -846,7 +848,11 @@
       }
 
       async function scanPackageCompatibility() {
-        if (!packageZip || !window.ModUpGeodePE) return;
+        if (!packageZip) return;
+        if (!window.ModUpGeodePE) {
+          packageDiagnostics.textContent = "PE-инспектор не загрузился. Перезагрузи страницу и повтори проверку.";
+          return;
+        }
         packageDiagnostics.textContent = "Сканирую импорты и экспорты Windows DLL…";
         try {
           var paths = Object.keys(packageZip.files).filter(function (path) {
@@ -1022,6 +1028,7 @@
           packageEntries = Object.keys(packageZip.files).filter((path) => !packageZip.files[path].dir).sort();
           renderFileList();
           await openPackageFile(newPath);
+          await scanPackageCompatibility();
           packageMessage("success", "Файл переименован", "Новый путь: " + newPath);
         } catch (error) {
           packageMessage("error", "Не удалось переименовать", error.message || "Ошибка записи в архив.");
@@ -1039,6 +1046,7 @@
         packageSelectedType.textContent = "—";
         hideEditorPanels();
         renderFileList();
+        scanPackageCompatibility();
         packageMessage("success", "Файл удалён", "Удаление будет записано в новый пакет после сборки.");
       });
 
@@ -1056,6 +1064,7 @@
           }
           packageZip.file(selectedPath, newFile, {binary:true, date:new Date()});
           await openPackageFile(selectedPath);
+          await scanPackageCompatibility();
           packageMessage("success", "Файл заменён", "В пакете теперь используется: " + newFile.name);
         } catch (error) {
           packageMessage("error", "Не удалось заменить файл", error.message || "Проверь выбранный файл.");
@@ -1076,6 +1085,7 @@
           }
           packageEntries = Object.keys(packageZip.files).filter((path) => !packageZip.files[path].dir).sort();
           renderFileList();
+          await scanPackageCompatibility();
           packageMessage("success", "Файлы добавлены", "Количество файлов в пакете: " + packageEntries.length + ".");
         } catch (error) {
           packageMessage("error", "Не удалось добавить файлы", error.message || "Проверь выбранные файлы.");
