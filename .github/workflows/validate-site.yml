@@ -48,10 +48,18 @@ jobs:
               'id="binary-mode"',
               'id="package-form"',
               'id="package-rights"',
+              'id="package-diagnostics"',
+              'id="package-reference-binaries"',
           ]
           for marker in required:
               if marker not in html:
                   raise SystemExit(f"Missing required page element: {marker}")
 
-          print(f"Validated {len(inline_scripts)} inline script(s) and required UI elements.")
+          if not Path("pe-inspector.js").is_file():
+              raise SystemExit("Missing pe-inspector.js")
+
+          print(f"Validated {len(inline_scripts)} inline script(s), PE inspector and required UI elements.")
           PY
+
+      - name: Test DLL import/export compatibility inspector
+        run: node --test tests/pe-inspector.test.cjs
