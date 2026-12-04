@@ -857,13 +857,14 @@
       async function scanPackageCompatibility() {
         if (!packageZip) return;
         if (!window.ModUpGeodePE) {
+          packageButton.disabled = false;
           packageDiagnostics.textContent = "PE-инспектор не загрузился. Перезагрузи страницу и повтори проверку.";
           return;
         }
         packageDiagnostics.textContent = "Сканирую импорты и экспорты Windows DLL…";
         packageCompatibilityBlocking = false;
-        packageButton.disabled = false;
-        packageButton.textContent = "Собрать .geode →";
+        packageButton.disabled = true;
+        packageButton.textContent = "Проверяю DLL…";
         try {
           var paths = Object.keys(packageZip.files).filter(function (path) {
             return !packageZip.files[path].dir && /\.(dll|exe)$/i.test(path);
@@ -1011,6 +1012,14 @@
 
       function saveTextFile() {
         if (!packageZip || !selectedPath || packageTextEditor.hidden) return;
+        if (selectedPath === packageModPath) {
+          try {
+            packageMetadata = JSON.parse(packageTextEditor.value);
+          } catch (error) {
+            packageMessage("error", "Некорректный mod.json", error.message || "Исправь JSON перед сохранением.");
+            throw new Error("Сначала исправь синтаксис mod.json.");
+          }
+        }
         packageZip.file(selectedPath, packageTextEditor.value, {date: new Date()});
         textDirty = false;
         packageMessage("success", "Текст сохранён", "Изменения файла " + selectedPath + " добавлены в пакет. Для скачивания нажми «Собрать .geode».");
@@ -1267,8 +1276,8 @@
         } catch (error) {
           packageMessage("error", "Не удалось собрать пакет", error.message || "Проверь настройки и содержимое mod.json.");
         } finally {
-          packageButton.disabled = false;
-          packageButton.textContent = "Собрать .geode →";
+          packageButton.disabled = packageCompatibilityBlocking;
+          packageButton.textContent = packageCompatibilityBlocking ? "Сначала исправь DLL →" : "Собрать .geode →";
         }
       });
 
