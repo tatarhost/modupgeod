@@ -1,6 +1,6 @@
 name: Build mod for selected versions
 
-run-name: "Build ${ inputs.source_repo }} for GD ${ inputs.gd_version }} / Geode ${ inputs.geode_version }} (${ inputs.target }})"
+run-name: "Build ${{ inputs.source_repo }} for GD ${{ inputs.gd_version }} / Geode ${{ inputs.geode_version }} (${{ inputs.target }})"
 
 on:
   workflow_dispatch:
@@ -45,18 +45,18 @@ permissions:
 jobs:
   build:
     name: Build Geode mod
-    runs-on: ${ inputs.target == 'Win64' && 'windows-latest' || inputs.target == 'MacOS' && 'macos-latest' || inputs.target == 'iOS' && 'macos-latest' || 'ubuntu-latest' }}
+    runs-on: ${{ inputs.target == 'Win64' && 'windows-latest' || inputs.target == 'MacOS' && 'macos-latest' || inputs.target == 'iOS' && 'macos-latest' || 'ubuntu-latest' }}
     timeout-minutes: 45
 
     steps:
       - name: Validate source and version selection
         shell: bash
         env:
-          SOURCE_REPO: ${ inputs.source_repo }}
-          SOURCE_REF: ${ inputs.source_ref }}
-          GEODE_VERSION: ${ inputs.geode_version }}
-          GD_VERSION: ${ inputs.gd_version }}
-          TARGET: ${ inputs.target }}
+          SOURCE_REPO: ${{ inputs.source_repo }}
+          SOURCE_REF: ${{ inputs.source_ref }}
+          GEODE_VERSION: ${{ inputs.geode_version }}
+          GD_VERSION: ${{ inputs.gd_version }}
+          TARGET: ${{ inputs.target }}
         run: |
           set -euo pipefail
 
@@ -89,8 +89,8 @@ jobs:
       - name: Download mod source
         shell: bash
         env:
-          SOURCE_REPO: ${ inputs.source_repo }}
-          SOURCE_REF: ${ inputs.source_ref }}
+          SOURCE_REPO: ${{ inputs.source_repo }}
+          SOURCE_REF: ${{ inputs.source_ref }}
         run: |
           set -euo pipefail
           git clone --depth 1 --branch "$SOURCE_REF" "https://github.com/$SOURCE_REPO.git" source
@@ -103,9 +103,9 @@ jobs:
       - name: Update target versions in mod.json
         shell: bash
         env:
-          GEODE_VERSION: ${ inputs.geode_version }}
-          GD_VERSION: ${ inputs.gd_version }}
-          TARGET: ${ inputs.target }}
+          GEODE_VERSION: ${{ inputs.geode_version }}
+          GD_VERSION: ${{ inputs.gd_version }}
+          TARGET: ${{ inputs.target }}
         run: |
           set -euo pipefail
           python3 - <<'PY'
@@ -147,7 +147,7 @@ jobs:
         uses: geode-sdk/build-geode-mod@main
         with:
           sdk: given
-          target: ${ inputs.target }}
+          target: ${{ inputs.target }}
           path: ./source
           build-config: Release
           use-cpm-cache: true
@@ -155,7 +155,7 @@ jobs:
       - name: Upload .geode artifact
         uses: actions/upload-artifact@v4
         with:
-          name: mod-${ inputs.target }}-gd-${ inputs.gd_version }}-geode-${ inputs.geode_version }}
-          path: ${ steps.geode-build.outputs.build-output }}/*.geode
+          name: mod-${{ inputs.target }}-gd-${{ inputs.gd_version }}-geode-${{ inputs.geode_version }}
+          path: ${{ steps.geode-build.outputs.build-output }}/*.geode
           if-no-files-found: error
           retention-days: 14
