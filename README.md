@@ -24,14 +24,14 @@
 
 1. В настройках репозитория открой **Settings → Pages**.
 2. В разделе **Build and deployment** выбери **Source: GitHub Actions**.
-3. Workflow `Deploy ModUpGeode site` опубликует `index.html`.
+3. Открой вкладку **Actions** и запусти `Deploy ModUpGeode site` кнопкой **Run workflow**. Первый автоматический запуск до включения Pages может завершиться ошибкой — это нормально.
 4. Адрес сайта: https://tatarhost.github.io/modupgeod/
 
 ## Запуск сборки через сайт
 
 Поскольку публичный GitHub Pages-сайт не может безопасно хранить общий токен владельца, каждый пользователь запускает сборку в своём fork:
 
-1. Сделай fork этого репозитория: https://github.com/tatarhost/modupgeod/fork
+1. Сделай fork этого репозитория: https://github.com/tatarhost/modupgeod/fork. Убедись, что GitHub Actions разрешены в fork.
 2. Создай Fine-grained personal access token, ограниченный только этим fork.
 3. Дай токену разрешение **Actions: Read and write**. Другие разрешения не нужны для запуска и просмотра workflow.
 4. На сайте укажи свой fork как **Репозиторий сборщика**, например `username/modupgeod`.
