@@ -98,11 +98,16 @@ jobs:
           git -C source init
           git -C source remote add origin "https://github.com/$SOURCE_REPO.git"
 
+          FETCHED=0
           if [[ -n "$SOURCE_TOKEN" ]]; then
             AUTH_HEADER="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$SOURCE_TOKEN" | base64 | tr -d '\n')"
-            git -C source -c http.extraheader="$AUTH_HEADER" fetch --depth 1 origin "$SOURCE_REF"
+            if git -C source -c http.extraheader="$AUTH_HEADER" fetch --depth 1 origin "$SOURCE_REF"; then
+              FETCHED=1
+            fi
             unset AUTH_HEADER
-          else
+          fi
+
+          if [[ "$FETCHED" != "1" ]]; then
             git -C source fetch --depth 1 origin "$SOURCE_REF"
           fi
 
@@ -146,7 +151,9 @@ jobs:
 
           gd[platform_key] = os.environ["GD_VERSION"]
           data["gd"] = gd
-          data["geode"] = os.environ["GEODE_VERSION"]
+          current_geode = str(data.get("geode", ""))
+          version_prefix = "v" if current_geode.startswith("v") else ""
+          data["geode"] = version_prefix + os.environ["GEODE_VERSION"]
 
           path.write_text(
               json.dumps(data, ensure_ascii=False, indent=2) + "\n",
