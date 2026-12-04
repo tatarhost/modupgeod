@@ -6,6 +6,8 @@ on:
       - main
     paths:
       - "index.html"
+      - "pe-inspector.js"
+      - "tests/**"
       - ".github/workflows/validate-site.yml"
   workflow_dispatch:
 
