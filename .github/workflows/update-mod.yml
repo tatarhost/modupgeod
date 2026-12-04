@@ -1,0 +1,161 @@
+name: Build mod for selected versions
+
+run-name: "Build ${ inputs.source_repo }} for GD ${ inputs.gd_version }} / Geode ${ inputs.geode_version }} (${ inputs.target }})"
+
+on:
+  workflow_dispatch:
+    inputs:
+      source_repo:
+        description: "Public GitHub repository with the mod source (owner/repo)"
+        required: true
+        type: string
+      source_ref:
+        description: "Branch, tag, or commit"
+        required: true
+        default: "main"
+        type: string
+      geode_version:
+        description: "Geode SDK version"
+        required: true
+        type: choice
+        options:
+          - "5.11.2"
+          - "6.0.0"
+      gd_version:
+        description: "Geometry Dash version"
+        required: true
+        type: choice
+        options:
+          - "2.2081"
+          - "2.2091"
+      target:
+        description: "Build platform"
+        required: true
+        type: choice
+        options:
+          - "Android64"
+          - "Android32"
+          - "Win64"
+          - "MacOS"
+          - "iOS"
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build Geode mod
+    runs-on: ${ inputs.target == 'Win64' && 'windows-latest' || inputs.target == 'MacOS' && 'macos-latest' || inputs.target == 'iOS' && 'macos-latest' || 'ubuntu-latest' }}
+    timeout-minutes: 45
+
+    steps:
+      - name: Validate source and version selection
+        shell: bash
+        env:
+          SOURCE_REPO: ${ inputs.source_repo }}
+          SOURCE_REF: ${ inputs.source_ref }}
+          GEODE_VERSION: ${ inputs.geode_version }}
+          GD_VERSION: ${ inputs.gd_version }}
+          TARGET: ${ inputs.target }}
+        run: |
+          set -euo pipefail
+
+          if [[ ! "$SOURCE_REPO" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]]; then
+            echo "::error::Source repository must be owner/repository and must be public."
+            exit 1
+          fi
+
+          if [[ ! "$SOURCE_REF" =~ ^[A-Za-z0-9._/-]{1,128}$ || "$SOURCE_REF" == *".."* || "$SOURCE_REF" == -* ]]; then
+            echo "::error::Invalid branch, tag, or commit reference."
+            exit 1
+          fi
+
+          case "$GEODE_VERSION:$GD_VERSION" in
+            "5.11.2:2.2081"|"6.0.0:2.2091") ;;
+            *)
+              echo "::error::Unsupported version pair. Use Geode 5.11.2 with GD 2.2081, or Geode 6.0.0 with GD 2.2091."
+              exit 1
+              ;;
+          esac
+
+          case "$TARGET" in
+            Android64|Android32|Win64|MacOS|iOS) ;;
+            *)
+              echo "::error::Unsupported build target."
+              exit 1
+              ;;
+          esac
+
+      - name: Download mod source
+        shell: bash
+        env:
+          SOURCE_REPO: ${ inputs.source_repo }}
+          SOURCE_REF: ${ inputs.source_ref }}
+        run: |
+          set -euo pipefail
+          git clone --depth 1 --branch "$SOURCE_REF" "https://github.com/$SOURCE_REPO.git" source
+
+          if [[ ! -f "source/mod.json" || ! -f "source/CMakeLists.txt" ]]; then
+            echo "::error::The repository root must contain both mod.json and CMakeLists.txt. A compiled .geode file is not source code."
+            exit 1
+          fi
+
+      - name: Update target versions in mod.json
+        shell: bash
+        env:
+          GEODE_VERSION: ${ inputs.geode_version }}
+          GD_VERSION: ${ inputs.gd_version }}
+          TARGET: ${ inputs.target }}
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json
+          import os
+          from pathlib import Path
+
+          path = Path("source/mod.json")
+          data = json.loads(path.read_text(encoding="utf-8"))
+
+          platform_key = {
+              "Android64": "android",
+              "Android32": "android",
+              "Win64": "win",
+              "MacOS": "mac",
+              "iOS": "ios",
+          }[os.environ["TARGET"]]
+
+          gd = data.get("gd", {})
+          if isinstance(gd, str):
+              gd = {key: gd for key in ("win", "mac", "android", "ios")}
+          elif not isinstance(gd, dict):
+              raise SystemExit("mod.json: 'gd' must be a version string or an object.")
+
+          gd[platform_key] = os.environ["GD_VERSION"]
+          data["gd"] = gd
+          data["geode"] = os.environ["GEODE_VERSION"]
+
+          path.write_text(
+              json.dumps(data, ensure_ascii=False, indent=2) + "\n",
+              encoding="utf-8",
+          )
+
+          print(f"Updated {path}: Geode {data['geode']}, {platform_key} GD {gd[platform_key]}")
+          PY
+
+      - name: Build Geode mod
+        id: geode-build
+        uses: geode-sdk/build-geode-mod@main
+        with:
+          sdk: given
+          target: ${ inputs.target }}
+          path: ./source
+          build-config: Release
+          use-cpm-cache: true
+
+      - name: Upload .geode artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: mod-${ inputs.target }}-gd-${ inputs.gd_version }}-geode-${ inputs.geode_version }}
+          path: ${ steps.geode-build.outputs.build-output }}/*.geode
+          if-no-files-found: error
+          retention-days: 14
