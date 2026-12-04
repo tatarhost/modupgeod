@@ -1,0 +1,57 @@
+name: Validate ModUpGeode site
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - "index.html"
+      - ".github/workflows/validate-site.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Check inline JavaScript syntax
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import re
+          import subprocess
+          from pathlib import Path
+
+          html = Path("index.html").read_text(encoding="utf-8")
+          scripts = re.findall(r"<script(?:\s[^>]*)?>(.*?)</script>", html, re.DOTALL)
+          inline_scripts = [script for script in scripts if script.strip()]
+          if not inline_scripts:
+              raise SystemExit("No inline JavaScript was found")
+
+          for index, script in enumerate(inline_scripts):
+              path = Path(f"/tmp/site-script-{index}.js")
+              path.write_text(script, encoding="utf-8")
+              subprocess.run(["node", "--check", str(path)], check=True)
+
+          required = [
+              'id="source-mode"',
+              'id="binary-mode"',
+              'id="package-form"',
+              'id="package-rights"',
+          ]
+          for marker in required:
+              if marker not in html:
+                  raise SystemExit(f"Missing required page element: {marker}")
+
+          print(f"Validated {len(inline_scripts)} inline script(s) and required UI elements.")
+          PY
