@@ -259,7 +259,7 @@
               <div class="field full">
                 <label for="source-repo">Репозиторий мода с исходным кодом</label>
                 <input id="source-repo" name="sourceRepo" placeholder="например, tatarhost/my-geode-mod" autocomplete="off" spellcheck="false" required>
-                <p class="hint">Публичный GitHub-репозиторий. В корне должны находиться CMakeLists.txt и mod.json. Ссылка на один .geode-файл не подойдёт.</p>
+                <p class="hint">Публичный или приватный GitHub-репозиторий. Для приватного репозитория добавь secret API с правом Contents: Read в репозиторий, где запускается workflow. В корне нужны CMakeLists.txt и mod.json.</p>
               </div>
 
               <div class="field full">
@@ -313,7 +313,7 @@
                 <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noreferrer">Создать token ↗</a>
               </div>
               <input id="github-token" name="token" type="password" placeholder="github_pat_..." autocomplete="off" spellcheck="false" required>
-              <p class="privacy">Нужен только доступ Actions: Read and write к вашему fork. Токен используется в браузере для запроса к api.github.com, не сохраняется на сайте и не отправляется на сторонние серверы.</p>
+              <p class="privacy">Нужен для запуска workflow из браузера: Actions: Read and write к выбранному репозиторию-сборщику. Он не сохраняется сайтом. Отдельный secret API используется только внутри GitHub Actions для чтения приватного репозитория с исходниками и никогда не передаётся странице.</p>
             </div>
 
             <div class="actions">
