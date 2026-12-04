@@ -91,9 +91,23 @@ jobs:
         env:
           SOURCE_REPO: ${{ inputs.source_repo }}
           SOURCE_REF: ${{ inputs.source_ref }}
+          SOURCE_TOKEN: ${{ secrets.API }}
         run: |
           set -euo pipefail
-          git clone --depth 1 --branch "$SOURCE_REF" "https://github.com/$SOURCE_REPO.git" source
+          mkdir source
+          git -C source init
+          git -C source remote add origin "https://github.com/$SOURCE_REPO.git"
+
+          if [[ -n "$SOURCE_TOKEN" ]]; then
+            AUTH_HEADER="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$SOURCE_TOKEN" | base64 | tr -d '\n')"
+            git -C source -c http.extraheader="$AUTH_HEADER" fetch --depth 1 origin "$SOURCE_REF"
+            unset AUTH_HEADER
+          else
+            git -C source fetch --depth 1 origin "$SOURCE_REF"
+          fi
+
+          git -C source checkout --detach FETCH_HEAD
+          unset SOURCE_TOKEN
 
           if [[ ! -f "source/mod.json" || ! -f "source/CMakeLists.txt" ]]; then
             echo "::error::The repository root must contain both mod.json and CMakeLists.txt. A compiled .geode file is not source code."
