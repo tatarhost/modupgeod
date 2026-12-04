@@ -754,6 +754,7 @@
       let textDirty = false;
       let lastPackageUrl = null;
       let packageEntries = [];
+      let packageCompatibilityBlocking = false;
 
       function renderCompatibilityReport(result, metadata) {
         packageDiagnostics.textContent = "";
@@ -789,6 +790,12 @@
         head.appendChild(chip);
         packageDiagnostics.appendChild(head);
         packageDiagnostics.appendChild(body);
+
+        packageCompatibilityBlocking = missing.length > 0 || architecture.length > 0;
+        packageButton.disabled = packageCompatibilityBlocking;
+        packageButton.textContent = packageCompatibilityBlocking
+          ? "Сначала исправь DLL →"
+          : "Собрать .geode →";
 
         const lines = [];
         lines.push("Windows DLL/EXE разобрано: " + parsed.length +
@@ -854,6 +861,9 @@
           return;
         }
         packageDiagnostics.textContent = "Сканирую импорты и экспорты Windows DLL…";
+        packageCompatibilityBlocking = false;
+        packageButton.disabled = false;
+        packageButton.textContent = "Собрать .geode →";
         try {
           var paths = Object.keys(packageZip.files).filter(function (path) {
             return !packageZip.files[path].dir && /\.(dll|exe)$/i.test(path);
@@ -880,7 +890,11 @@
           var result = window.ModUpGeodePE.inspect(entries);
           renderCompatibilityReport(result, packageMetadata);
         } catch (error) {
-          packageDiagnostics.textContent = "Проверка не завершена: " + (error.message || String(error));
+          packageCompatibilityBlocking = false;
+          packageButton.disabled = false;
+          packageButton.textContent = "Собрать .geode →";
+          packageDiagnostics.textContent = "Проверка не завершена: " + (error.message || String(error)) +
+            ". Результат нельзя считать проверенным.";
         }
       }
 
@@ -1195,6 +1209,9 @@
         packageButton.textContent = "Собираю пакет…";
         try {
           if (!packageZip || !packageMetadata || !packageModPath) throw new Error("Сначала открой .geode.");
+          if (packageCompatibilityBlocking) {
+            throw new Error("Найдены отсутствующие импортируемые функции или несовпадение архитектуры DLL. Замени несовместимую библиотеку либо добавь DLL целевой версии для проверки, затем повтори сканирование.");
+          }
           if (textDirty) saveTextFile();
           const metadataText = await packageZip.file(packageModPath).async("string");
           const nextMetadata = JSON.parse(metadataText);
