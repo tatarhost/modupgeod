@@ -1,0 +1,454 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#090909">
+  <meta name="description" content="ModUpGeode — пересборка исходников Geode-мода под выбранную версию Geometry Dash и Geode через GitHub Actions.">
+  <title>ModUpGeode — Mod build pipeline</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #090909;
+      --panel: #101010;
+      --panel-2: #151515;
+      --line: #303030;
+      --muted: #9a9a9a;
+      --text: #f4f4f4;
+      --white: #fff;
+      --green: #b6f09c;
+      --red: #ff9a9a;
+      --yellow: #f0d48b;
+    }
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background:
+        linear-gradient(rgba(255,255,255,.025) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(255,255,255,.025) 1px, transparent 1px),
+        var(--bg);
+      background-size: 44px 44px;
+      color: var(--text);
+      font: 15px/1.5 Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+    }
+    a { color: inherit; }
+    .shell { width: min(1120px, calc(100% - 40px)); margin: 0 auto; }
+    header {
+      min-height: 76px;
+      border-bottom: 1px solid var(--line);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 20px;
+    }
+    .brand { display: flex; align-items: center; gap: 12px; font-size: 13px; font-weight: 800; letter-spacing: .13em; }
+    .brand-mark {
+      width: 31px; height: 31px; display: grid; place-items: center;
+      border: 1px solid #eee; color: #080808; background: #f4f4f4;
+      font-size: 17px; font-weight: 900; letter-spacing: -.08em;
+    }
+    .top-note { color: var(--muted); font-size: 12px; letter-spacing: .08em; text-transform: uppercase; }
+    main { padding: 66px 0 80px; }
+    .hero { display: grid; grid-template-columns: 1.1fr .9fr; gap: 46px; align-items: end; padding-bottom: 48px; }
+    .eyebrow { color: var(--muted); font-size: 11px; font-weight: 700; letter-spacing: .2em; text-transform: uppercase; }
+    h1 { margin: 16px 0 17px; max-width: 720px; font-size: clamp(42px, 7vw, 78px); line-height: .96; letter-spacing: -.065em; font-weight: 850; }
+    .hero p { color: #b7b7b7; max-width: 650px; margin: 0; font-size: 16px; }
+    .hero-side { border-left: 1px solid var(--line); padding: 10px 0 10px 25px; color: var(--muted); font-size: 13px; }
+    .hero-side strong { display: block; color: var(--text); font-size: 22px; letter-spacing: -.04em; margin-bottom: 6px; }
+    .layout { display: grid; grid-template-columns: minmax(0, 1fr) 310px; gap: 18px; align-items: start; }
+    .card { border: 1px solid var(--line); background: rgba(13,13,13,.96); }
+    .card-head { padding: 20px 22px; border-bottom: 1px solid var(--line); display: flex; align-items: center; justify-content: space-between; gap: 15px; }
+    .card-head h2 { margin: 0; font-size: 14px; letter-spacing: .04em; }
+    .step { color: #777; font-size: 11px; font-weight: 700; letter-spacing: .16em; }
+    form { padding: 24px 22px 22px; }
+    .field-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 19px 16px; }
+    .field { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+    .field.full { grid-column: 1 / -1; }
+    label { color: #d7d7d7; font-size: 12px; font-weight: 700; }
+    .hint { margin: -2px 0 0; color: #828282; font-size: 11px; line-height: 1.45; }
+    input, select {
+      width: 100%; min-height: 47px; padding: 0 13px;
+      border: 1px solid #393939; border-radius: 0;
+      background: #090909; color: var(--text); font: inherit; outline: none;
+    }
+    input:focus, select:focus { border-color: #ededed; box-shadow: 0 0 0 1px #ededed; }
+    input::placeholder { color: #666; }
+    select { cursor: pointer; }
+    .compat {
+      grid-column: 1 / -1; border: 1px solid #303030; background: #111;
+      padding: 13px 15px; display: flex; justify-content: space-between; gap: 15px; align-items: center;
+      color: #aaa; font-size: 12px;
+    }
+    .compat strong { color: #eee; font-weight: 700; }
+    .compat-mark { color: var(--green); font-size: 11px; font-weight: 800; white-space: nowrap; }
+    .token-box { border-top: 1px solid var(--line); margin-top: 24px; padding-top: 21px; }
+    .token-title { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 9px; }
+    .token-title label { font-size: 12px; }
+    .token-title a, .text-link { color: #ccc; text-decoration: underline; text-underline-offset: 3px; font-size: 11px; }
+    .privacy { margin: 9px 0 0; color: #858585; font-size: 11px; }
+    .actions { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; margin-top: 22px; }
+    button {
+      appearance: none; min-height: 48px; padding: 0 20px;
+      border: 1px solid #f4f4f4; border-radius: 0;
+      background: #f4f4f4; color: #090909;
+      font: inherit; font-size: 13px; font-weight: 800; cursor: pointer;
+      transition: background .15s ease, color .15s ease, border-color .15s ease;
+    }
+    button:hover { background: #090909; color: #fff; }
+    button:disabled { opacity: .48; cursor: wait; }
+    .fineprint { color: #858585; font-size: 11px; max-width: 340px; }
+    .side { display: grid; gap: 14px; }
+    .side-card { border: 1px solid var(--line); background: #101010; padding: 19px; }
+    .side-card h3 { margin: 0 0 12px; font-size: 12px; letter-spacing: .08em; text-transform: uppercase; }
+    .side-card p { margin: 0; color: #999; font-size: 12px; }
+    .side-card ol { margin: 0; padding-left: 18px; color: #aaa; font-size: 12px; }
+    .side-card li { padding: 0 0 9px 3px; }
+    .side-card li:last-child { padding-bottom: 0; }
+    .side-card a { color: #eee; text-underline-offset: 3px; }
+    .version-row { display: flex; align-items: center; justify-content: space-between; padding: 10px 0; border-top: 1px solid #292929; color: #aaa; font-size: 12px; }
+    .version-row strong { color: #f4f4f4; font-weight: 700; }
+    .status { display: none; margin-top: 18px; border: 1px solid #3c3c3c; padding: 16px; background: #111; }
+    .status.visible { display: block; }
+    .status-top { display: flex; align-items: center; gap: 10px; }
+    .status-dot { width: 8px; height: 8px; background: #888; display: inline-block; flex: 0 0 auto; }
+    .status[data-state="working"] .status-dot { background: var(--yellow); animation: pulse 1.1s infinite; }
+    .status[data-state="success"] .status-dot { background: var(--green); }
+    .status[data-state="error"] .status-dot { background: var(--red); }
+    .status-title { font-size: 12px; font-weight: 800; }
+    .status-text { color: #aaa; font-size: 12px; margin: 7px 0 0 18px; overflow-wrap: anywhere; }
+    .status-link { display: none; margin: 10px 0 0 18px; color: #fff; font-size: 12px; text-underline-offset: 3px; }
+    .status-link.visible { display: inline-block; }
+    @keyframes pulse { 50% { opacity: .25; } }
+    footer { border-top: 1px solid var(--line); padding: 22px 0 28px; color: #777; font-size: 11px; display: flex; justify-content: space-between; gap: 20px; flex-wrap: wrap; }
+    footer a { color: #bbb; text-underline-offset: 3px; }
+    @media (max-width: 840px) {
+      .hero { grid-template-columns: 1fr; gap: 22px; }
+      .hero-side { border-left: 0; border-top: 1px solid var(--line); padding: 16px 0 0; }
+      .layout { grid-template-columns: 1fr; }
+      .side { grid-template-columns: 1fr 1fr; }
+    }
+    @media (max-width: 580px) {
+      .shell { width: min(100% - 24px, 1120px); }
+      header { min-height: 62px; }
+      .top-note { font-size: 9px; text-align: right; }
+      main { padding: 45px 0 56px; }
+      .hero { padding-bottom: 30px; }
+      h1 { font-size: clamp(42px, 13vw, 62px); }
+      .hero p { font-size: 14px; }
+      .card-head { padding: 16px; }
+      form { padding: 18px 16px; }
+      .field-grid { grid-template-columns: 1fr; gap: 16px; }
+      .field.full, .compat { grid-column: auto; }
+      .compat { align-items: flex-start; flex-direction: column; gap: 7px; }
+      .side { grid-template-columns: 1fr; }
+      .actions { align-items: stretch; }
+      .actions button { width: 100%; }
+      .fineprint { max-width: none; }
+    }
+  </style>
+</head>
+<body>
+  <div class="shell">
+    <header>
+      <div class="brand"><span class="brand-mark">M</span><span>MODUPGEODE</span></div>
+      <div class="top-note">SOURCE → BUILD → .GEODE</div>
+    </header>
+
+    <main>
+      <section class="hero">
+        <div>
+          <div class="eyebrow">Geode build pipeline / 01</div>
+          <h1>Пересобери мод.<br>Под нужную версию.</h1>
+          <p>Укажи GitHub-репозиторий с исходниками, выбери Geometry Dash, Geode и платформу. GitHub Actions соберёт новый файл <strong>.geode</strong>.</p>
+        </div>
+        <div class="hero-side">
+          <strong>Не просто смена номера.</strong>
+          Сервис обновляет целевые версии в mod.json и запускает настоящую сборку через официальный Geode build action. Совместимость кода проверяется самой компиляцией.
+        </div>
+      </section>
+
+      <div class="layout">
+        <section class="card">
+          <div class="card-head">
+            <h2>Параметры сборки</h2>
+            <span class="step">01 — 04</span>
+          </div>
+          <form id="build-form">
+            <div class="field-grid">
+              <div class="field full">
+                <label for="builder-repo">Репозиторий сборщика</label>
+                <input id="builder-repo" name="builderRepo" value="tatarhost/modupgeod" autocomplete="off" spellcheck="false" required>
+                <p class="hint">Для запуска нужен ваш fork этого проекта, например username/modupgeod.</p>
+              </div>
+
+              <div class="field full">
+                <label for="source-repo">Репозиторий мода с исходным кодом</label>
+                <input id="source-repo" name="sourceRepo" placeholder="например, tatarhost/my-geode-mod" autocomplete="off" spellcheck="false" required>
+                <p class="hint">Публичный GitHub-репозиторий. В корне должны находиться CMakeLists.txt и mod.json. Ссылка на один .geode-файл не подойдёт.</p>
+              </div>
+
+              <div class="field full">
+                <label for="source-ref">Ветка или тег исходников</label>
+                <input id="source-ref" name="sourceRef" value="main" autocomplete="off" spellcheck="false" required>
+              </div>
+
+              <div class="field">
+                <label for="gd-version">Geometry Dash</label>
+                <select id="gd-version" name="gdVersion">
+                  <option value="2.2091" selected>2.2091</option>
+                  <option value="2.2081">2.2081</option>
+                </select>
+              </div>
+
+              <div class="field">
+                <label for="geode-version">Geode SDK</label>
+                <select id="geode-version" name="geodeVersion">
+                  <option value="6.0.0" selected>6.0.0</option>
+                  <option value="5.11.2">5.11.2</option>
+                </select>
+              </div>
+
+              <div class="compat">
+                <span>Версии автоматически согласуются между собой.</span>
+                <span class="compat-mark" id="compat-mark">PROFILE OK ✓</span>
+              </div>
+
+              <div class="field full">
+                <label for="target">Платформа мода</label>
+                <select id="target" name="target">
+                  <option value="Android64" selected>Android 64-bit (ARM64)</option>
+                  <option value="Android32">Android 32-bit (ARMv7)</option>
+                  <option value="Win64">Windows 64-bit</option>
+                  <option value="MacOS">macOS</option>
+                  <option value="iOS">iOS</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="token-box">
+              <div class="token-title">
+                <label for="github-token">GitHub Fine-grained token</label>
+                <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noreferrer">Создать token ↗</a>
+              </div>
+              <input id="github-token" name="token" type="password" placeholder="github_pat_..." autocomplete="off" spellcheck="false" required>
+              <p class="privacy">Нужен только доступ Actions: Read and write к вашему fork. Токен используется в браузере для запроса к api.github.com, не сохраняется на сайте и не отправляется на сторонние серверы.</p>
+            </div>
+
+            <div class="actions">
+              <button id="run-button" type="submit">Запустить сборку <span aria-hidden="true">→</span></button>
+              <span class="fineprint">Результат появится в GitHub Actions как ZIP-артефакт с файлом .geode.</span>
+            </div>
+            <div class="status" id="status" data-state="working" role="status" aria-live="polite">
+              <div class="status-top"><span class="status-dot"></span><span class="status-title" id="status-title">Ожидание</span></div>
+              <p class="status-text" id="status-text"></p>
+              <a class="status-link" id="status-link" href="#" target="_blank" rel="noreferrer">Открыть запуск в GitHub Actions ↗</a>
+            </div>
+          </form>
+        </section>
+
+        <aside class="side">
+          <section class="side-card">
+            <h3>Как запустить</h3>
+            <ol>
+              <li><a href="https://github.com/tatarhost/modupgeod/fork" target="_blank" rel="noreferrer">Сделай fork сборщика</a> в свой GitHub.</li>
+              <li>Создай Fine-grained token для этого fork с правом Actions: Read and write.</li>
+              <li>Введи ссылку на публичный репозиторий с исходниками мода.</li>
+              <li>Выбери версии и дождись сборки.</li>
+            </ol>
+          </section>
+
+          <section class="side-card">
+            <h3>Профили версий</h3>
+            <div class="version-row"><span>GD 2.2091</span><strong>Geode 6.0.0</strong></div>
+            <div class="version-row"><span>GD 2.2081</span><strong>Geode 5.11.2</strong></div>
+            <p style="margin-top:12px">Это проверенные профили в текущей конфигурации сборщика. Смешивать версии нельзя.</p>
+          </section>
+
+          <section class="side-card">
+            <h3>Важно</h3>
+            <p>Сервис не восстанавливает исходники из готового .geode. Он меняет целевые версии в mod.json и компилирует исходный проект. Если в новой Geode изменился API, исходный код может потребовать ручного обновления.</p>
+          </section>
+
+          <section class="side-card">
+            <h3>Исходный проект</h3>
+            <p>Сборка работает с публичным GitHub-репозиторием. Приватные репозитории и загрузка исходников напрямую с устройства пока не поддерживаются.</p>
+          </section>
+        </aside>
+      </div>
+    </main>
+
+    <footer>
+      <span>MODUPGEODE / BUILD PIPELINE</span>
+      <span><a href="https://github.com/tatarhost/modupgeod" target="_blank" rel="noreferrer">Source on GitHub ↗</a></span>
+    </footer>
+  </div>
+
+  <script>
+    (() => {
+      const compatibility = {
+        "2.2081": "5.11.2",
+        "2.2091": "6.0.0"
+      };
+
+      const form = document.getElementById("build-form");
+      const builderInput = document.getElementById("builder-repo");
+      const sourceInput = document.getElementById("source-repo");
+      const refInput = document.getElementById("source-ref");
+      const gdSelect = document.getElementById("gd-version");
+      const geodeSelect = document.getElementById("geode-version");
+      const tokenInput = document.getElementById("github-token");
+      const runButton = document.getElementById("run-button");
+      const statusBox = document.getElementById("status");
+      const statusTitle = document.getElementById("status-title");
+      const statusText = document.getElementById("status-text");
+      const statusLink = document.getElementById("status-link");
+      const compatMark = document.getElementById("compat-mark");
+      let activeToken = "";
+
+      gdSelect.addEventListener("change", () => {
+        geodeSelect.value = compatibility[gdSelect.value];
+        compatMark.textContent = "PROFILE OK ✓";
+      });
+
+      geodeSelect.addEventListener("change", () => {
+        const match = Object.keys(compatibility).find((key) => compatibility[key] === geodeSelect.value);
+        if (match) gdSelect.value = match;
+        compatMark.textContent = "PROFILE OK ✓";
+      });
+
+      function normalizeRepo(value) {
+        let repo = value.trim().replace(/^https:\/\/github\.com\//i, "");
+        repo = repo.replace(/\.git$/i, "").replace(/\/+$/, "");
+        if (!/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(repo)) {
+          throw new Error("Укажи репозиторий в формате owner/repository или полную ссылку github.com/owner/repository.");
+        }
+        return repo;
+      }
+
+      function setStatus(state, title, message, url) {
+        statusBox.classList.add("visible");
+        statusBox.dataset.state = state;
+        statusTitle.textContent = title;
+        statusText.textContent = message;
+        if (url) {
+          statusLink.href = url;
+          statusLink.classList.add("visible");
+        } else {
+          statusLink.removeAttribute("href");
+          statusLink.classList.remove("visible");
+        }
+      }
+
+      async function githubRequest(url, method, body) {
+        const headers = {
+          "Accept": "application/vnd.github+json",
+          "Authorization": "Bearer " + activeToken,
+          "X-GitHub-Api-Version": "2022-11-28"
+        };
+        const options = { method: method || "GET", headers };
+        if (body) {
+          headers["Content-Type"] = "application/json";
+          options.body = JSON.stringify(body);
+        }
+        const response = await fetch(url, options);
+        if (response.status === 204) return null;
+        const raw = await response.text();
+        let data = {};
+        try { data = raw ? JSON.parse(raw) : {}; } catch (_) {}
+        if (!response.ok) {
+          const message = data.message || ("GitHub API вернул HTTP " + response.status);
+          throw new Error(message);
+        }
+        return data;
+      }
+
+      function sleep(ms) {
+        return new Promise((resolve) => setTimeout(resolve, ms));
+      }
+
+      async function followRun(repo, since) {
+        const endpoint = "https://api.github.com/repos/" + repo +
+          "/actions/workflows/update-mod.yml/runs?event=workflow_dispatch&branch=main&per_page=10";
+
+        for (let attempt = 0; attempt < 60; attempt += 1) {
+          await sleep(3500);
+          const data = await githubRequest(endpoint, "GET");
+          const runs = (data.workflow_runs || []).filter((run) =>
+            Date.parse(run.created_at) >= since - 90000
+          );
+          if (runs.length) {
+            const run = runs[0];
+            const url = run.html_url;
+            if (run.status === "completed") {
+              if (run.conclusion === "success") {
+                setStatus("success", "Сборка завершена", "Готово. Открой запуск и скачай артефакт с файлом .geode в разделе Artifacts.", url);
+              } else {
+                setStatus("error", "Сборка завершилась с ошибкой", "Открой логи этого запуска в GitHub Actions, чтобы увидеть причину.", url);
+              }
+              return;
+            }
+            setStatus("working", "GitHub Actions выполняет сборку", "Статус: " + run.status + ". Запуск #" + run.run_number + ".", url);
+          } else {
+            setStatus("working", "Запрос отправлен", "Ожидаю, пока GitHub создаст запуск workflow…");
+          }
+        }
+
+        setStatus("working", "Сборка ещё выполняется", "Открой GitHub Actions, чтобы следить за запуском. Страница может быть закрыта — сборка продолжится на GitHub.", "https://github.com/" + repo + "/actions");
+      }
+
+      form.addEventListener("submit", async (event) => {
+        event.preventDefault();
+        runButton.disabled = true;
+        runButton.textContent = "Отправляю запрос…";
+        activeToken = tokenInput.value.trim();
+
+        try {
+          const builderRepo = normalizeRepo(builderInput.value);
+          const sourceRepo = normalizeRepo(sourceInput.value);
+          const sourceRef = refInput.value.trim();
+          if (!/^[A-Za-z0-9._/-]{1,128}$/.test(sourceRef) || sourceRef.includes("..") || sourceRef.startsWith("-")) {
+            throw new Error("Проверь ветку или тег исходников.");
+          }
+          if (!activeToken) throw new Error("Введи Fine-grained token с правом Actions: Read and write.");
+          if (compatibility[gdSelect.value] !== geodeSelect.value) {
+            throw new Error("Выбранная пара GD и Geode несовместима.");
+          }
+
+          const runEndpoint = "https://api.github.com/repos/" + builderRepo +
+            "/actions/workflows/update-mod.yml/dispatches";
+          const startedAt = Date.now();
+
+          setStatus("working", "Отправляю сборку", "GitHub проверит доступ, скачает исходники и запустит компиляцию.");
+          await githubRequest(runEndpoint, "POST", {
+            ref: "main",
+            inputs: {
+              source_repo: sourceRepo,
+              source_ref: sourceRef,
+              geode_version: geodeSelect.value,
+              gd_version: gdSelect.value,
+              target: document.getElementById("target").value
+            }
+          });
+
+          await followRun(builderRepo, startedAt);
+        } catch (error) {
+          let message = error && error.message ? error.message : "Не удалось запустить сборку.";
+          if (/Not Found/i.test(message)) {
+            message += " Проверь, что в выбранном fork есть workflow update-mod.yml и GitHub Actions включён.";
+          } else if (/Resource not accessible by personal access token|Forbidden/i.test(message)) {
+            message += " Проверь разрешение Actions: Read and write и доступ токена к выбранному fork.";
+          }
+          setStatus("error", "Не удалось запустить", message);
+        } finally {
+          activeToken = "";
+          tokenInput.value = "";
+          runButton.disabled = false;
+          runButton.innerHTML = 'Запустить сборку <span aria-hidden="true">→</span>';
+        }
+      });
+    })();
+  </script>
+</body>
+</html>
