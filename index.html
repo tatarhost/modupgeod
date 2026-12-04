@@ -832,6 +832,7 @@
         const protectedFile = path === packageModPath;
         document.getElementById("package-delete-button").disabled = protectedFile;
         document.getElementById("package-rename-button").disabled = protectedFile;
+        document.getElementById("package-replace-button").disabled = protectedFile;
         renderFileList();
       }
 
