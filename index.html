@@ -215,6 +215,19 @@
       .editor-build-row button { width:100%; }
     }
 
+  
+    .compat-report { border:1px solid #333; background:#0d0d0d; padding:14px; margin-top:14px; }
+    .compat-report-head { display:flex; align-items:center; justify-content:space-between; gap:10px; }
+    .compat-report-head strong { font-size:12px; }
+    .compat-report-body { color:#aaa; font-size:11px; line-height:1.55; margin-top:8px; overflow-wrap:anywhere; }
+    .compat-line { border-top:1px solid #292929; padding:7px 0; }
+    .compat-line.bad { color:#ffaaaa; }
+    .compat-line.warn { color:#f0d48b; }
+    .compat-line.good { color:#b6f09c; }
+    .compat-chip { font-size:9px; font-weight:800; letter-spacing:.12em; color:#aaa; border:1px solid #444; padding:3px 6px; white-space:nowrap; }
+    .compat-chip.bad { color:#ffaaaa; border-color:#704545; }
+    .compat-chip.good { color:#b6f09c; border-color:#46643d; }
+
   </style>
 </head>
 <body>
@@ -446,6 +459,18 @@
                 <strong>Редактор пакета</strong><br>
                 Можно менять метаданные и текстовые ресурсы, добавлять и удалять файлы, переименовывать их, а также заменять DLL/SO по желанию. Для DLL доступен просмотр заголовка и байтов в режиме чтения.
               </div>
+              <div class="field full" style="margin-top:14px">
+                <label for="package-reference-binaries">Файлы целевой среды для проверки DLL (необязательно)</label>
+                <input id="package-reference-binaries" type="file" accept=".dll,.exe" multiple>
+                <p class="hint">Для точной проверки внешних зависимостей добавь DLL/EXE из целевой версии Geode и Geometry Dash. Файлы анализируются локально и не загружаются на сайт.</p>
+              </div>
+              <div class="compat-report" id="package-diagnostics" aria-live="polite">
+                <div class="compat-report-head">
+                  <strong>АВТОПРОВЕРКА СОВМЕСТИМОСТИ DLL</strong>
+                  <span class="compat-chip">WAITING</span>
+                </div>
+                <div class="compat-report-body">Проверка начнётся автоматически после открытия .geode.</div>
+              </div>
               <div class="field full" style="margin-top:16px">
                 <div class="consent">
                   <input id="package-rights" type="checkbox" required>
@@ -503,6 +528,7 @@
   </div>
 
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+  <script src="./pe-inspector.js"></script>
   <script>
     (() => {
       const compatibility = {
