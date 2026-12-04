@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#090909">
-  <meta name="description" content="ModUpGeode — пересборка исходников Geode-мода под выбранную версию Geometry Dash и Geode через GitHub Actions.">
+  <meta name="description" content="ModUpGeode — пересборка исходников и локальная упаковка Geode-модов под выбранную версию Geometry Dash и Geode.">
   <title>ModUpGeode — Mod build pipeline</title>
   <style>
     :root {
@@ -147,6 +147,28 @@
       .actions button { width: 100%; }
       .fineprint { max-width: none; }
     }
+  
+    .mode-switch { display:flex; gap:0; border-bottom:1px solid var(--line); margin:0 0 18px; }
+    .mode-tab { min-height:43px; padding:0 18px; border:0; border-bottom:2px solid transparent; background:transparent; color:#888; font-size:12px; font-weight:800; letter-spacing:.04em; }
+    .mode-tab:hover { background:#151515; color:#fff; }
+    .mode-tab.active { border-bottom-color:#fff; color:#fff; }
+    [hidden] { display:none !important; }
+    .package-info { border:1px solid #303030; background:#111; padding:14px; color:#aaa; font-size:12px; line-height:1.55; }
+    .package-info strong { color:#eee; }
+    .consent { display:flex; align-items:flex-start; gap:10px; color:#aaa; font-size:11px; line-height:1.5; }
+    .consent input { width:16px; height:16px; min-height:16px; flex:0 0 16px; margin:2px 0 0; accent-color:#fff; }
+    .consent label { color:#aaa; font-size:11px; font-weight:500; line-height:1.5; }
+    .package-status { display:none; margin-top:17px; padding:15px; border:1px solid #383838; background:#111; }
+    .package-status.visible { display:block; }
+    .package-status[data-state="success"] { border-color:#547449; }
+    .package-status[data-state="error"] { border-color:#744949; }
+    .package-status-title { font-size:12px; font-weight:800; }
+    .package-status-text { margin:6px 0 0; color:#aaa; font-size:12px; overflow-wrap:anywhere; }
+    .package-status-link { display:inline-block; margin-top:10px; color:#eee; font-size:12px; text-underline-offset:3px; }
+    @media (max-width:580px) {
+      .mode-tab { flex:1; padding:0 7px; font-size:10px; }
+    }
+
   </style>
 </head>
 <body>
@@ -161,7 +183,7 @@
         <div>
           <div class="eyebrow">Geode build pipeline / 01</div>
           <h1>Пересобери мод.<br>Под нужную версию.</h1>
-          <p>Укажи GitHub-репозиторий с исходниками, выбери Geometry Dash, Geode и платформу. GitHub Actions соберёт новый файл <strong>.geode</strong>.</p>
+          <p>Пересобирай исходники через GitHub Actions или обновляй готовый .geode-пакет, заменяя собственную совместимую библиотеку и выбирая версии Geometry Dash и Geode.</p>
         </div>
         <div class="hero-side">
           <strong>Не просто смена номера.</strong>
@@ -169,7 +191,12 @@
         </div>
       </section>
 
-      <div class="layout">
+      <nav class="mode-switch" aria-label="Режим работы">
+        <button class="mode-tab active" id="mode-source-button" type="button" aria-pressed="true">ИСХОДНЫЙ КОД</button>
+        <button class="mode-tab" id="mode-binary-button" type="button" aria-pressed="false">ГОТОВЫЙ .GEODE</button>
+      </nav>
+
+      <div class="layout" id="source-mode">
         <section class="card">
           <div class="card-head">
             <h2>Параметры сборки</h2>
@@ -227,6 +254,13 @@
               </div>
             </div>
 
+            <div class="field full" style="margin-top:20px">
+              <div class="consent">
+                <input id="source-rights" type="checkbox" required>
+                <label for="source-rights">Я владею правами на исходный код или имею разрешение автора на пересборку и распространение изменённой версии.</label>
+              </div>
+            </div>
+
             <div class="token-box">
               <div class="token-title">
                 <label for="github-token">GitHub Fine-grained token</label>
@@ -274,6 +308,113 @@
           <section class="side-card">
             <h3>Исходный проект</h3>
             <p>Сборка работает с публичным GitHub-репозиторием. Приватные репозитории и загрузка исходников напрямую с устройства пока не поддерживаются.</p>
+          </section>
+        </aside>
+      </div>
+
+      <div class="layout" id="binary-mode" hidden>
+        <section class="card">
+          <div class="card-head">
+            <h2>Упаковка закрытого мода</h2>
+            <span class="step">BINARY / 01</span>
+          </div>
+          <form id="package-form">
+            <div class="field-grid">
+              <div class="field full">
+                <label for="package-archive">Исходный файл мода (.geode)</label>
+                <input id="package-archive" type="file" accept=".geode,application/zip" required>
+                <p class="hint">Файл обрабатывается локально в браузере. Он не загружается на сервер.</p>
+              </div>
+              <div class="field full">
+                <label for="package-library-entry">Библиотека внутри .geode</label>
+                <select id="package-library-entry" required disabled>
+                  <option value="">Сначала выбери .geode-файл</option>
+                </select>
+                <p class="hint">Выбери внутреннюю платформенную библиотеку, которую требуется заменить.</p>
+              </div>
+              <div class="field full">
+                <label for="package-replacement">Новая совместимая библиотека (.dll / .so / .dylib)</label>
+                <input id="package-replacement" type="file" accept=".dll,.so,.dylib" required>
+                <p class="hint">Это должен быть уже собранный тобой бинарный файл для выбранных версий и платформы. Сервис не декомпилирует и не изменяет машинный код.</p>
+              </div>
+              <div class="field">
+                <label for="package-gd-version">Geometry Dash</label>
+                <select id="package-gd-version">
+                  <option value="2.2091" selected>2.2091</option>
+                  <option value="2.2081">2.2081</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="package-geode-version">Geode SDK</label>
+                <select id="package-geode-version">
+                  <option value="6.0.0" selected>6.0.0</option>
+                  <option value="5.11.2">5.11.2</option>
+                </select>
+              </div>
+              <div class="field full">
+                <label for="package-target">Платформа новой библиотеки</label>
+                <select id="package-target">
+                  <option value="Android64" selected>Android 64-bit (ARM64)</option>
+                  <option value="Android32">Android 32-bit (ARMv7)</option>
+                  <option value="Win64">Windows 64-bit</option>
+                  <option value="MacOS">macOS</option>
+                  <option value="iOS">iOS</option>
+                </select>
+              </div>
+              <div class="compat">
+                <span>Параметры пакета будут обновлены вместе с библиотекой.</span>
+                <span class="compat-mark">LOCAL ONLY ✓</span>
+              </div>
+              <div class="field full">
+                <div class="package-info" id="package-preview">
+                  <strong>Что будет изменено</strong><br>
+                  После выбора архива здесь появятся его ID и найденные библиотеки. Сервис заменит только выбранный файл и значения версий в mod.json.
+                </div>
+              </div>
+              <div class="field full">
+                <div class="consent">
+                  <input id="package-rights" type="checkbox" required>
+                  <label for="package-rights">Я владею этим модом или получил разрешение на изменение и распространение его бинарных файлов. Я проверю лицензию, авторство и совместимость перед публикацией.</label>
+                </div>
+              </div>
+            </div>
+            <div class="actions">
+              <button id="package-button" type="submit">Собрать изменённый .geode →</button>
+              <span class="fineprint">Готовый пакет будет скачан прямо из браузера. GitHub token не нужен.</span>
+            </div>
+            <div class="package-status" id="package-status" role="status" aria-live="polite">
+              <div class="package-status-title" id="package-status-title"></div>
+              <p class="package-status-text" id="package-status-text"></p>
+              <a class="package-status-link" id="package-download" hidden>Скачать .geode ↗</a>
+            </div>
+          </form>
+        </section>
+
+        <aside class="side">
+          <section class="side-card">
+            <h3>Как это работает</h3>
+            <ol>
+              <li>Открой свой .geode-пакет.</li>
+              <li>Выбери библиотеку внутри архива.</li>
+              <li>Загрузи свою уже собранную замену DLL / SO.</li>
+              <li>Укажи версии и платформу, затем скачай новый пакет.</li>
+            </ol>
+          </section>
+          <section class="side-card">
+            <h3>Ограничения</h3>
+            <p>Замена бинарного файла не переносит его на новый API и не меняет архитектуру. Новая библиотека должна быть заранее собрана под нужную версию Geode, Geometry Dash и целевую платформу. Одно изменение mod.json не гарантирует совместимость.</p>
+          </section>
+          <section class="side-card">
+            <h3>Приватность и ответственность</h3>
+            <p>Сайт не ведёт учёт пользователей и не отслеживает загружаемые файлы. В режиме готового .geode обработка выполняется в браузере. Пользователь сам отвечает за наличие прав, безопасность, тестирование и дальнейшее распространение изменённого пакета. Уведомление не отменяет требований закона или лицензии.</p>
+          </section>
+          <section class="side-card">
+            <h3>Без расшифровки</h3>
+            <p>Режим не вскрывает шифрование или обфускацию, не удаляет лицензии, ключи и проверки доступа. Он заменяет только выбранную библиотеку на предоставленный пользователем файл и обновляет метаданные.</p>
+          </section>
+          <section class="side-card">
+            <h3>Публикация</h3>
+            <p>Файл можно скачать и распространять только при наличии необходимых прав. Публикация в официальном Geode Index проходит отдельную проверку и подчиняется <a href="https://github.com/geode-sdk/docs/blob/main/mods/publishing.md" target="_blank" rel="noreferrer">правилам Geode ↗</a>.</p>
           </section>
         </aside>
       </div>
@@ -448,6 +589,208 @@
           runButton.innerHTML = 'Запустить сборку <span aria-hidden="true">→</span>';
         }
       });
+
+
+      // Binary package editor: all archive operations stay in this browser.
+      const sourceMode = document.getElementById("source-mode");
+      const binaryMode = document.getElementById("binary-mode");
+      const sourceTab = document.getElementById("mode-source-button");
+      const binaryTab = document.getElementById("mode-binary-button");
+
+      function showMode(mode) {
+        const isBinary = mode === "binary";
+        sourceMode.hidden = isBinary;
+        binaryMode.hidden = !isBinary;
+        sourceTab.classList.toggle("active", !isBinary);
+        binaryTab.classList.toggle("active", isBinary);
+        sourceTab.setAttribute("aria-pressed", String(!isBinary));
+        binaryTab.setAttribute("aria-pressed", String(isBinary));
+      }
+      sourceTab.addEventListener("click", () => showMode("source"));
+      binaryTab.addEventListener("click", () => showMode("binary"));
+
+      const packageForm = document.getElementById("package-form");
+      const packageArchiveInput = document.getElementById("package-archive");
+      const packageLibrarySelect = document.getElementById("package-library-entry");
+      const packageReplacementInput = document.getElementById("package-replacement");
+      const packageGdSelect = document.getElementById("package-gd-version");
+      const packageGeodeSelect = document.getElementById("package-geode-version");
+      const packageTargetSelect = document.getElementById("package-target");
+      const packagePreview = document.getElementById("package-preview");
+      const packageButton = document.getElementById("package-button");
+      const packageStatus = document.getElementById("package-status");
+      const packageStatusTitle = document.getElementById("package-status-title");
+      const packageStatusText = document.getElementById("package-status-text");
+      const packageDownload = document.getElementById("package-download");
+      let packageZip = null;
+      let packageModPath = null;
+      let packageMetadata = null;
+      let lastPackageUrl = null;
+
+      function packageMessage(state, title, message) {
+        packageStatus.classList.add("visible");
+        packageStatus.dataset.state = state;
+        packageStatusTitle.textContent = title;
+        packageStatusText.textContent = message;
+        packageDownload.hidden = true;
+        packageDownload.removeAttribute("href");
+      }
+
+      function packageCompatibility() {
+        const versions = {
+          "2.2081": "5.11.2",
+          "2.2091": "6.0.0"
+        };
+        packageGeodeSelect.value = versions[packageGdSelect.value];
+      }
+      packageGdSelect.addEventListener("change", packageCompatibility);
+      packageGeodeSelect.addEventListener("change", () => {
+        const match = Object.keys({"2.2081":"5.11.2","2.2091":"6.0.0"})
+          .find((gd) => (gd === "2.2081" ? "5.11.2" : "6.0.0") === packageGeodeSelect.value);
+        if (match) packageGdSelect.value = match;
+      });
+
+      packageArchiveInput.addEventListener("change", async () => {
+        packageZip = null;
+        packageModPath = null;
+        packageMetadata = null;
+        packageLibrarySelect.innerHTML = '<option value="">Читаю архив…</option>';
+        packageLibrarySelect.disabled = true;
+        packagePreview.textContent = "Проверяю содержимое .geode…";
+        packageMessage("working", "Читаю архив", "Файл открывается только в этом браузере.");
+        try {
+          if (!window.JSZip) throw new Error("Не загрузилась ZIP-библиотека. Обнови страницу и попробуй снова.");
+          const archiveFile = packageArchiveInput.files && packageArchiveInput.files[0];
+          if (!archiveFile) throw new Error("Выбери файл .geode.");
+          if (!archiveFile.name.toLowerCase().endsWith(".geode")) throw new Error("Ожидается файл с расширением .geode.");
+          if (archiveFile.size > 200 * 1024 * 1024) throw new Error("Размер пакета превышает лимит 200 МБ.");
+
+          packageZip = await JSZip.loadAsync(archiveFile, {checkCRC32: false});
+          const files = Object.keys(packageZip.files).filter((path) => !packageZip.files[path].dir);
+          packageModPath = files.includes("mod.json") ? "mod.json" : files.find((path) => path.endsWith("/mod.json"));
+          if (!packageModPath) throw new Error("В архиве не найден mod.json. Это может быть неподдерживаемый или повреждённый пакет.");
+
+          const metadataText = await packageZip.file(packageModPath).async("string");
+          packageMetadata = JSON.parse(metadataText);
+          const libraries = files.filter((path) => /\.(dll|so|dylib)$/i.test(path));
+          if (!libraries.length) throw new Error("В архиве не найдены библиотеки .dll, .so или .dylib.");
+
+          packageLibrarySelect.innerHTML = "";
+          for (const path of libraries) {
+            const option = document.createElement("option");
+            option.value = path;
+            option.textContent = path;
+            packageLibrarySelect.appendChild(option);
+          }
+          packageLibrarySelect.disabled = false;
+
+          const gdText = typeof packageMetadata.gd === "string"
+            ? packageMetadata.gd
+            : JSON.stringify(packageMetadata.gd || {});
+          packagePreview.innerHTML =
+            "<strong>Пакет прочитан</strong><br>" +
+            "ID: " + String(packageMetadata.id || "не указан").replace(/[<>]/g, "") + "<br>" +
+            "Имя: " + String(packageMetadata.name || "не указано").replace(/[<>]/g, "") + "<br>" +
+            "Geode: " + String(packageMetadata.geode || "не указан").replace(/[<>]/g, "") + "<br>" +
+            "GD: " + gdText.replace(/[<>]/g, "") + "<br>" +
+            "Библиотеки: " + libraries.length + " — выбери одну выше.";
+          packageMessage("success", "Архив прочитан", "Найден mod.json и " + libraries.length + " библиотек. Файл пока не изменён.");
+        } catch (error) {
+          packageZip = null;
+          packageModPath = null;
+          packageMetadata = null;
+          packageLibrarySelect.innerHTML = '<option value="">Архив не прочитан</option>';
+          packagePreview.textContent = error.message || "Не удалось прочитать .geode.";
+          packageMessage("error", "Не удалось открыть пакет", error.message || "Проверь выбранный файл.");
+        }
+      });
+
+      packageForm.addEventListener("submit", async (event) => {
+        event.preventDefault();
+        packageButton.disabled = true;
+        packageButton.textContent = "Собираю пакет…";
+        try {
+          if (!packageZip || !packageMetadata || !packageModPath) {
+            throw new Error("Сначала выбери и дождись проверки исходного .geode-файла.");
+          }
+          const libraryPath = packageLibrarySelect.value;
+          if (!libraryPath || !packageZip.file(libraryPath)) {
+            throw new Error("Выбери библиотеку внутри архива.");
+          }
+          const replacement = packageReplacementInput.files && packageReplacementInput.files[0];
+          if (!replacement) throw new Error("Выбери новую DLL / SO / DYLIB.");
+          if (replacement.size > 100 * 1024 * 1024) throw new Error("Размер новой библиотеки превышает лимит 100 МБ.");
+
+          const targetExtension = libraryPath.split(".").pop().toLowerCase();
+          const replacementExtension = replacement.name.split(".").pop().toLowerCase();
+          if (targetExtension !== replacementExtension) {
+            throw new Error("Расширение новой библиотеки должно совпадать с выбранным файлом внутри .geode.");
+          }
+
+          const gd = packageGdSelect.value;
+          const geode = packageGeodeSelect.value;
+          const validProfiles = {"2.2081":"5.11.2","2.2091":"6.0.0"};
+          if (validProfiles[gd] !== geode) throw new Error("Выбери совместимую пару версий GD и Geode.");
+          const platformKey = {
+            Android64: "android",
+            Android32: "android",
+            Win64: "win",
+            MacOS: "mac",
+            iOS: "ios"
+          }[packageTargetSelect.value];
+
+          const nextMetadata = JSON.parse(JSON.stringify(packageMetadata));
+          const oldGeode = String(nextMetadata.geode || "");
+          nextMetadata.geode = oldGeode.startsWith("v") ? "v" + geode : geode;
+
+          let gdVersions = nextMetadata.gd;
+          if (typeof gdVersions === "string") {
+            gdVersions = {win: gdVersions, mac: gdVersions, android: gdVersions, ios: gdVersions};
+          }
+          if (!gdVersions || typeof gdVersions !== "object" || Array.isArray(gdVersions)) {
+            throw new Error("Поле gd в mod.json имеет неподдерживаемый формат.");
+          }
+          gdVersions[platformKey] = gd;
+          nextMetadata.gd = gdVersions;
+
+          packageZip.file(packageModPath, JSON.stringify(nextMetadata, null, 2) + "\n");
+          packageZip.file(libraryPath, await replacement.arrayBuffer(), {
+            binary: true,
+            date: packageZip.files[libraryPath].date || new Date()
+          });
+
+          packageMessage("working", "Формирую .geode", "Обновляю mod.json и упаковываю выбранную библиотеку…");
+          const blob = await packageZip.generateAsync({
+            type: "blob",
+            mimeType: "application/octet-stream",
+            compression: "DEFLATE",
+            compressionOptions: {level: 6}
+          }, (progress) => {
+            packageStatusText.textContent = "Упаковка архива: " + Math.round(progress.percent) + "%";
+          });
+
+          if (lastPackageUrl) URL.revokeObjectURL(lastPackageUrl);
+          lastPackageUrl = URL.createObjectURL(blob);
+          const safeId = String(nextMetadata.id || "modified-mod").replace(/[^a-z0-9._-]/gi, "_");
+          const outputName = safeId + "-modified-gd-" + gd + "-geode-" + geode + ".geode";
+          packageDownload.href = lastPackageUrl;
+          packageDownload.download = outputName;
+          packageDownload.hidden = false;
+          packageStatus.classList.add("visible");
+          packageStatus.dataset.state = "success";
+          packageStatusTitle.textContent = "Новый .geode готов";
+          packageStatusText.textContent =
+            "Заменён файл " + libraryPath + ". Обновлены Geode " + geode +
+            " и GD " + gd + " для платформы " + packageTargetSelect.value +
+            ". Тестирование совместимости не выполнялось.";
+        } catch (error) {
+          packageMessage("error", "Не удалось собрать пакет", error.message || "Проверь файлы и настройки.");
+        } finally {
+          packageButton.disabled = false;
+          packageButton.textContent = "Собрать изменённый .geode →";
+        }
+      });
+
     })();
   </script>
 </body>
