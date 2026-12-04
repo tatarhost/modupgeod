@@ -169,6 +169,52 @@
       .mode-tab { flex:1; padding:0 7px; font-size:10px; }
     }
 
+  
+    .editor-shell { display:grid; grid-template-columns: minmax(190px, 250px) minmax(0,1fr); min-height:450px; border:1px solid #333; margin-top:18px; }
+    .editor-files { border-right:1px solid #333; min-width:0; background:#0b0b0b; }
+    .editor-files-head { padding:13px; border-bottom:1px solid #303030; display:flex; flex-direction:column; gap:9px; }
+    .editor-files-head strong { font-size:11px; letter-spacing:.1em; }
+    .editor-search { min-height:37px; font-size:12px; }
+    .editor-file-list { max-height:430px; overflow:auto; padding:7px; }
+    .editor-file { display:block; width:100%; min-height:34px; padding:7px 8px; border:0; border-left:2px solid transparent; background:transparent; color:#aaa; text-align:left; font-size:11px; font-weight:500; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+    .editor-file:hover { background:#191919; color:#fff; }
+    .editor-file.active { background:#1b1b1b; border-left-color:#fff; color:#fff; }
+    .editor-main { min-width:0; display:flex; flex-direction:column; }
+    .editor-toolbar { display:flex; align-items:center; justify-content:space-between; gap:10px; padding:11px 13px; border-bottom:1px solid #303030; min-height:48px; }
+    .editor-toolbar strong { font-size:11px; overflow-wrap:anywhere; }
+    .editor-toolbar span { color:#888; font-size:10px; white-space:nowrap; }
+    .editor-empty { padding:24px; color:#888; font-size:12px; }
+    .editor-actions { display:flex; gap:7px; flex-wrap:wrap; padding:10px 12px; border-bottom:1px solid #292929; }
+    .editor-actions button, .editor-files-head button { min-height:34px; padding:0 10px; font-size:10px; }
+    .editor-files-head button { width:100%; }
+    .editor-text { display:block; width:100%; min-height:365px; resize:vertical; border:0; background:#080808; color:#e7e7e7; padding:15px; font:12px/1.6 ui-monospace, SFMono-Regular, Consolas, monospace; tab-size:2; outline:none; }
+    .editor-text:focus { box-shadow:inset 0 0 0 1px #555; }
+    .editor-hex { display:block; width:100%; min-height:365px; resize:vertical; border:0; background:#080808; color:#bdbdbd; padding:15px; font:11px/1.7 ui-monospace, SFMono-Regular, Consolas, monospace; }
+    .editor-meta { padding:13px; display:grid; grid-template-columns: minmax(0,1fr) auto; gap:9px; align-items:end; border-top:1px solid #292929; }
+    .editor-meta .field { gap:5px; }
+    .editor-meta input { min-height:37px; font-size:11px; }
+    .editor-meta button { min-height:37px; font-size:10px; padding:0 11px; }
+    .editor-build-row { display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; margin-top:18px; border-top:1px solid #303030; padding-top:18px; }
+    .editor-build-row button { min-width:230px; }
+    .editor-hint { color:#858585; font-size:11px; line-height:1.55; }
+    .editor-status { display:none; margin-top:14px; padding:14px; border:1px solid #353535; background:#111; }
+    .editor-status.visible { display:block; }
+    .editor-status[data-state="success"] { border-color:#547449; }
+    .editor-status[data-state="error"] { border-color:#744949; }
+    .editor-status strong { font-size:12px; }
+    .editor-status p { color:#aaa; font-size:11px; margin:6px 0 0; overflow-wrap:anywhere; }
+    .editor-download { display:inline-block; margin-top:10px; color:#fff; font-size:12px; text-underline-offset:3px; }
+    .editor-small { color:#888; font-size:10px; line-height:1.5; }
+    @media (max-width:760px) {
+      .editor-shell { grid-template-columns:1fr; min-height:0; }
+      .editor-files { border-right:0; border-bottom:1px solid #333; }
+      .editor-file-list { display:flex; flex-wrap:nowrap; gap:5px; max-height:115px; overflow:auto; }
+      .editor-file { width:auto; min-width:145px; max-width:220px; border-left:0; border-bottom:2px solid transparent; }
+      .editor-file.active { border-bottom-color:#fff; }
+      .editor-text, .editor-hex { min-height:260px; }
+      .editor-build-row button { width:100%; }
+    }
+
   </style>
 </head>
 <body>
@@ -315,110 +361,140 @@
       <div class="layout" id="binary-mode" hidden>
         <section class="card">
           <div class="card-head">
-            <h2>Упаковка закрытого мода</h2>
-            <span class="step">BINARY / 01</span>
+            <h2>Редактор .GEODE</h2>
+            <span class="step">PACKAGE EDITOR / 02</span>
           </div>
           <form id="package-form">
-            <div class="field-grid">
-              <div class="field full">
-                <label for="package-archive">Исходный файл мода (.geode)</label>
+            <div style="padding:18px 20px 0">
+              <div class="field">
+                <label for="package-archive">Открой Geode-пакет</label>
                 <input id="package-archive" type="file" accept=".geode,application/zip" required>
-                <p class="hint">Файл обрабатывается локально в браузере. Он не загружается на сервер.</p>
+                <p class="hint">Пакет откроется локально в браузере. Он не загружается на сервер.</p>
               </div>
-              <div class="field full">
-                <label for="package-library-entry">Библиотека внутри .geode</label>
-                <select id="package-library-entry" required disabled>
-                  <option value="">Сначала выбери .geode-файл</option>
-                </select>
-                <p class="hint">Выбери внутреннюю платформенную библиотеку, которую требуется заменить.</p>
-              </div>
-              <div class="field full">
-                <label for="package-replacement">Новая совместимая библиотека (.dll / .so / .dylib)</label>
-                <input id="package-replacement" type="file" accept=".dll,.so,.dylib" required>
-                <p class="hint">Это должен быть уже собранный тобой бинарный файл для выбранных версий и платформы. Сервис не декомпилирует и не изменяет машинный код.</p>
-              </div>
-              <div class="field">
-                <label for="package-gd-version">Geometry Dash</label>
-                <select id="package-gd-version">
-                  <option value="2.2091" selected>2.2091</option>
-                  <option value="2.2081">2.2081</option>
-                </select>
-              </div>
-              <div class="field">
-                <label for="package-geode-version">Geode SDK</label>
-                <select id="package-geode-version">
-                  <option value="6.0.0" selected>6.0.0</option>
-                  <option value="5.11.2">5.11.2</option>
-                </select>
-              </div>
-              <div class="field full">
-                <label for="package-target">Платформа новой библиотеки</label>
-                <select id="package-target">
-                  <option value="Android64" selected>Android 64-bit (ARM64)</option>
-                  <option value="Android32">Android 32-bit (ARMv7)</option>
-                  <option value="Win64">Windows 64-bit</option>
-                  <option value="MacOS">macOS</option>
-                  <option value="iOS">iOS</option>
-                </select>
-              </div>
-              <div class="compat">
-                <span>Параметры пакета будут обновлены вместе с библиотекой.</span>
-                <span class="compat-mark">LOCAL ONLY ✓</span>
-              </div>
-              <div class="field full">
-                <div class="package-info" id="package-preview">
-                  <strong>Что будет изменено</strong><br>
-                  После выбора архива здесь появятся его ID и найденные библиотеки. Сервис заменит только выбранный файл и значения версий в mod.json.
+              <div class="field-grid" style="margin-top:16px">
+                <div class="field">
+                  <label for="package-gd-version">Geometry Dash</label>
+                  <select id="package-gd-version">
+                    <option value="2.2091" selected>2.2091</option>
+                    <option value="2.2081">2.2081</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label for="package-geode-version">Geode SDK</label>
+                  <select id="package-geode-version">
+                    <option value="6.0.0" selected>6.0.0</option>
+                    <option value="5.11.2">5.11.2</option>
+                  </select>
+                </div>
+                <div class="field full">
+                  <label for="package-target">Целевая платформа</label>
+                  <select id="package-target">
+                    <option value="Android64" selected>Android 64-bit (ARM64)</option>
+                    <option value="Android32">Android 32-bit (ARMv7)</option>
+                    <option value="Win64">Windows 64-bit</option>
+                    <option value="MacOS">macOS</option>
+                    <option value="iOS">iOS</option>
+                  </select>
+                </div>
+                <div class="compat">
+                  <span>Версию можно поменять даже без замены DLL.</span>
+                  <span class="compat-mark">LOCAL EDIT ✓</span>
                 </div>
               </div>
-              <div class="field full">
+            </div>
+
+            <div class="editor-shell">
+              <aside class="editor-files">
+                <div class="editor-files-head">
+                  <strong>ФАЙЛЫ ПАКЕТА</strong>
+                  <input id="package-file-search" class="editor-search" type="search" placeholder="Поиск файла…">
+                  <button type="button" id="package-add-button">+ Добавить файлы</button>
+                  <input id="package-add-files" type="file" multiple hidden>
+                  <span class="editor-small" id="package-file-count">Открой .geode, чтобы увидеть файлы</span>
+                </div>
+                <div class="editor-file-list" id="package-file-list">
+                  <div class="editor-empty">Сначала открой пакет .geode.</div>
+                </div>
+              </aside>
+              <section class="editor-main">
+                <div class="editor-toolbar">
+                  <strong id="package-selected-name">Файл не выбран</strong>
+                  <span id="package-selected-type">—</span>
+                </div>
+                <div id="package-editor-empty" class="editor-empty">Выбери файл слева, чтобы открыть его в редакторе.</div>
+                <textarea id="package-text-editor" class="editor-text" spellcheck="false" hidden></textarea>
+                <textarea id="package-hex-editor" class="editor-hex" readonly spellcheck="false" hidden></textarea>
+                <div class="editor-actions" id="package-text-actions" hidden>
+                  <button type="button" id="package-save-text">Сохранить текст</button>
+                  <button type="button" id="package-reset-text" class="secondary">Отменить изменения</button>
+                </div>
+                <div class="editor-meta" id="package-file-actions" hidden>
+                  <div class="field">
+                    <label for="package-rename-input">Имя / путь файла</label>
+                    <input id="package-rename-input" autocomplete="off" spellcheck="false">
+                  </div>
+                  <button type="button" id="package-rename-button">Переименовать</button>
+                  <button type="button" id="package-replace-button">Заменить</button>
+                  <button type="button" id="package-delete-button">Удалить</button>
+                  <input id="package-replacement" type="file" hidden>
+                </div>
+              </section>
+            </div>
+
+            <div style="padding:16px 20px 20px">
+              <div class="package-info" id="package-preview">
+                <strong>Редактор пакета</strong><br>
+                Можно менять метаданные и текстовые ресурсы, добавлять и удалять файлы, переименовывать их, а также заменять DLL/SO по желанию. Для DLL доступен просмотр заголовка и байтов в режиме чтения.
+              </div>
+              <div class="field full" style="margin-top:16px">
                 <div class="consent">
                   <input id="package-rights" type="checkbox" required>
-                  <label for="package-rights">Я владею этим модом или получил разрешение на изменение и распространение его бинарных файлов. Я проверю лицензию, авторство и совместимость перед публикацией.</label>
+                  <label for="package-rights">Я владею этим модом или получил разрешение на изменение и распространение его содержимого. Я проверю лицензию, авторство и совместимость перед публикацией.</label>
                 </div>
               </div>
-            </div>
-            <div class="actions">
-              <button id="package-button" type="submit">Собрать изменённый .geode →</button>
-              <span class="fineprint">Готовый пакет будет скачан прямо из браузера. GitHub token не нужен.</span>
-            </div>
-            <div class="package-status" id="package-status" role="status" aria-live="polite">
-              <div class="package-status-title" id="package-status-title"></div>
-              <p class="package-status-text" id="package-status-text"></p>
-              <a class="package-status-link" id="package-download" hidden>Скачать .geode ↗</a>
+              <div class="editor-build-row">
+                <div class="editor-hint">Нажми «Собрать .geode», чтобы обновить версии в mod.json и скачать новый пакет. Замена DLL необязательна.</div>
+                <button id="package-button" type="submit">Собрать .geode →</button>
+              </div>
+              <div class="editor-status" id="package-status" role="status" aria-live="polite">
+                <strong id="package-status-title"></strong>
+                <p id="package-status-text"></p>
+                <a class="editor-download" id="package-download" href="#" hidden>Скачать .geode ↗</a>
+              </div>
             </div>
           </form>
         </section>
 
         <aside class="side">
           <section class="side-card">
-            <h3>Как это работает</h3>
+            <h3>Редактирование</h3>
             <ol>
-              <li>Открой свой .geode-пакет.</li>
-              <li>Выбери библиотеку внутри архива.</li>
-              <li>Загрузи свою уже собранную замену DLL / SO.</li>
-              <li>Укажи версии и платформу, затем скачай новый пакет.</li>
+              <li>Открой .geode и выбери файл.</li>
+              <li>JSON, TXT, XML, CFG и другие текстовые файлы можно редактировать прямо в браузере.</li>
+              <li>DLL, SO и другие бинарные файлы доступны для просмотра байтов и замены.</li>
+              <li>При необходимости добавляй, переименовывай или удаляй файлы.</li>
+              <li>Нажми «Собрать .geode» — версия DLL не обязательна к замене.</li>
             </ol>
           </section>
           <section class="side-card">
-            <h3>Ограничения</h3>
-            <p>Замена бинарного файла не переносит его на новый API и не меняет архитектуру. Новая библиотека должна быть заранее собрана под нужную версию Geode, Geometry Dash и целевую платформу. Одно изменение mod.json не гарантирует совместимость.</p>
+            <h3>Изменение версии</h3>
+            <p>Можно обновить только версии Geometry Dash и Geode в mod.json, не трогая библиотеки. Это меняет метаданные, но не гарантирует, что бинарная библиотека совместима с новым API.</p>
           </section>
           <section class="side-card">
-            <h3>Приватность и ответственность</h3>
-            <p>Сайт не ведёт учёт пользователей и не отслеживает загружаемые файлы. В режиме готового .geode обработка выполняется в браузере. Пользователь сам отвечает за наличие прав, безопасность, тестирование и дальнейшее распространение изменённого пакета. Уведомление не отменяет требований закона или лицензии.</p>
+            <h3>DLL и машинный код</h3>
+            <p>Редактор показывает размер, тип и первые байты бинарного файла, позволяет заменить файл своей сборкой. Он не декомпилирует машинный код, не расшифровывает защищённые модули и не обходит лицензии или ключи.</p>
           </section>
           <section class="side-card">
-            <h3>Без расшифровки</h3>
-            <p>Режим не вскрывает шифрование или обфускацию, не удаляет лицензии, ключи и проверки доступа. Он заменяет только выбранную библиотеку на предоставленный пользователем файл и обновляет метаданные.</p>
+            <h3>Локальная обработка</h3>
+            <p>Загруженный .geode и содержимое редактора остаются в браузере. Сервер не получает ваши файлы и не ведёт историю пользователей. Не загружай моды, которым не доверяешь.</p>
           </section>
           <section class="side-card">
-            <h3>Публикация</h3>
-            <p>Файл можно скачать и распространять только при наличии необходимых прав. Публикация в официальном Geode Index проходит отдельную проверку и подчиняется <a href="https://github.com/geode-sdk/docs/blob/main/mods/publishing.md" target="_blank" rel="noreferrer">правилам Geode ↗</a>.</p>
+            <h3>Права и публикация</h3>
+            <p>Пользователь отвечает за права на исходные файлы, тестирование и распространение изменённого пакета. Уведомление не отменяет закон или лицензию. Для публикации в Geode Index действуют отдельные правила.</p>
           </section>
         </aside>
       </div>
-    </main>
+</main>
 
     <footer>
       <span>MODUPGEODE / BUILD PIPELINE</span>
