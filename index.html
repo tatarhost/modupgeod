@@ -732,6 +732,8 @@
       const packageAddButton = document.getElementById("package-add-button");
       const packageReplacement = document.getElementById("package-replacement");
       const packagePreview = document.getElementById("package-preview");
+      const packageReferenceBinaries = document.getElementById("package-reference-binaries");
+      const packageDiagnostics = document.getElementById("package-diagnostics");
       const packageButton = document.getElementById("package-button");
       const packageStatus = document.getElementById("package-status");
       const packageStatusTitle = document.getElementById("package-status-title");
@@ -752,6 +754,131 @@
       let textDirty = false;
       let lastPackageUrl = null;
       let packageEntries = [];
+
+      function renderCompatibilityReport(result, metadata) {
+        packageDiagnostics.textContent = "";
+        const head = document.createElement("div");
+        head.className = "compat-report-head";
+        const title = document.createElement("strong");
+        title.textContent = "АВТОПРОВЕРКА СОВМЕСТИМОСТИ DLL";
+        const chip = document.createElement("span");
+        chip.className = "compat-chip";
+        const body = document.createElement("div");
+        body.className = "compat-report-body";
+
+        const missing = result.missingSymbols || [];
+        const architecture = result.architectureMismatches || [];
+        const external = result.externalImports || [];
+        const parseErrors = result.parseErrors || [];
+        const parsed = result.parsed || [];
+        const badCount = missing.length + architecture.length + parseErrors.length;
+
+        if (badCount) {
+          chip.textContent = "ISSUES FOUND";
+          chip.classList.add("bad");
+        } else if (parsed.length) {
+          chip.textContent = "STATIC CHECK OK";
+          chip.classList.add("good");
+        } else {
+          chip.textContent = "NOT CHECKED";
+        }
+
+        head.appendChild(title);
+        head.appendChild(chip);
+        packageDiagnostics.appendChild(head);
+        packageDiagnostics.appendChild(body);
+
+        const lines = [];
+        lines.push("Windows DLL/EXE разобрано: " + parsed.length +
+          "; неразрешённых внешних модулей: " + external.length +
+          "; отсутствующих экспортов во вложенных DLL: " + missing.length + ".");
+        if (!parsed.length) {
+          lines.push("Windows PE-библиотеки не найдены. Этот сканер пока не проверяет Android SO и macOS DYLIB.");
+        }
+        missing.forEach(function (item) {
+          lines.push("ОШИБКА ИМПОРТА: " + item.importer + " требует " + item.symbol +
+            " из " + item.module + ", но соответствующая DLL в пакете не экспортирует эту функцию. Это похоже на ERROR_PROC_NOT_FOUND.");
+        });
+        architecture.forEach(function (item) {
+          lines.push("НЕСОВПАДЕНИЕ АРХИТЕКТУРЫ: " + item.importer + " (" +
+            item.importerArchitecture + ") использует " + item.module + " (" +
+            item.dependencyArchitecture + ").");
+        });
+        external.slice(0, 30).forEach(function (item) {
+          lines.push("ВНЕШНЯЯ ЗАВИСИМОСТЬ: " + item.importer + " импортирует " +
+            item.module + ". В пакете её нет — добавь DLL/EXE целевой версии для проверки.");
+        });
+        parseErrors.forEach(function (item) {
+          lines.push("НЕ УДАЛОСЬ ПРОЧИТАТЬ " + item.path + ": " + item.message);
+        });
+        if (external.length > 30) lines.push("И ещё внешних модулей: " + (external.length - 30) + ".");
+        if (!missing.length && !architecture.length && !parseErrors.length && parsed.length) {
+          lines.push("Внутренние Windows DLL не содержат обнаруженных несовпадений импортов. Это не гарантирует запуск: внешние DLL игры и Geode нужно сверить с файлами именно целевой версии.");
+        }
+        lines.push("Важно: статическая проверка не запускает мод и не может гарантировать отсутствие ошибки на устройстве пользователя.");
+
+        var dependencies = metadata && metadata.dependencies;
+        if (dependencies && typeof dependencies === "object" && !Array.isArray(dependencies)) {
+          var ids = Object.entries(dependencies);
+          lines.push("Geode-зависимости из mod.json: " + ids.length + ".");
+          ids.forEach(function (pair) {
+            var requirement = pair[1];
+            if (requirement && typeof requirement === "object") {
+              requirement = requirement.version || "*";
+              lines.push("MOD DEPENDENCY: " + pair[0] + " " + String(requirement));
+            } else {
+              lines.push("MOD DEPENDENCY: " + pair[0] + " " + String(requirement));
+            }
+          });
+        } else {
+          lines.push("В mod.json не объявлены Geode dependencies.");
+        }
+
+        lines.forEach(function (line, index) {
+          var row = document.createElement("div");
+          row.className = "compat-line" +
+            (line.indexOf("ОШИБКА ИМПОРТА:") === 0 || line.indexOf("НЕСОВПАДЕНИЕ АРХИТЕКТУРЫ:") === 0 ? " bad" :
+             line.indexOf("ВНЕШНЯЯ ЗАВИСИМОСТЬ:") === 0 || line.indexOf("НЕ УДАЛОСЬ") === 0 ? " warn" :
+             line.indexOf("Важно:") === 0 ? " warn" : "");
+          row.textContent = line;
+          body.appendChild(row);
+        });
+      }
+
+      async function scanPackageCompatibility() {
+        if (!packageZip || !window.ModUpGeodePE) return;
+        packageDiagnostics.textContent = "Сканирую импорты и экспорты Windows DLL…";
+        try {
+          var paths = Object.keys(packageZip.files).filter(function (path) {
+            return !packageZip.files[path].dir && /\.(dll|exe)$/i.test(path);
+          });
+          var entries = [];
+          for (var i = 0; i < paths.length; i++) {
+            var path = paths[i];
+            entries.push({
+              path:path,
+              scope:"package",
+              data:await packageZip.file(path).async("uint8array")
+            });
+          }
+          var references = Array.from(packageReferenceBinaries.files || []);
+          for (var j = 0; j < references.length; j++) {
+            var ref = references[j];
+            if (ref.size > 200 * 1024 * 1024) throw new Error("Reference DLL/EXE больше 200 МБ: " + ref.name);
+            entries.push({
+              path:ref.name,
+              scope:"reference",
+              data:new Uint8Array(await ref.arrayBuffer())
+            });
+          }
+          var result = window.ModUpGeodePE.inspect(entries);
+          renderCompatibilityReport(result, packageMetadata);
+        } catch (error) {
+          packageDiagnostics.textContent = "Проверка не завершена: " + (error.message || String(error));
+        }
+      }
+
+      packageReferenceBinaries.addEventListener("change", scanPackageCompatibility);
 
       function packageMessage(state, title, message) {
         packageStatus.classList.add("visible");
@@ -1039,6 +1166,7 @@
           }
           packageMessage("success", "Пакет успешно открыт", "Выбери файл слева. Версии можно изменить без замены DLL.");
           if (packageEntries.length) await openPackageFile(packageEntries[0]);
+          await scanPackageCompatibility();
         } catch (error) {
           packageZip = null;
           packageModPath = null;
