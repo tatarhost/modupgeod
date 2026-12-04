@@ -426,6 +426,7 @@
     </footer>
   </div>
 
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
   <script>
     (() => {
       const compatibility = {
@@ -667,6 +668,13 @@
 
           packageZip = await JSZip.loadAsync(archiveFile, {checkCRC32: false});
           const files = Object.keys(packageZip.files).filter((path) => !packageZip.files[path].dir);
+          const expandedBytes = files.reduce((total, path) => {
+            const entry = packageZip.files[path];
+            return total + (entry._data && Number(entry._data.uncompressedSize) || 0);
+          }, 0);
+          if (expandedBytes > 500 * 1024 * 1024) {
+            throw new Error("Распакованный размер архива превышает ограничение 500 МБ.");
+          }
           packageModPath = files.includes("mod.json") ? "mod.json" : files.find((path) => path.endsWith("/mod.json"));
           if (!packageModPath) throw new Error("В архиве не найден mod.json. Это может быть неподдерживаемый или повреждённый пакет.");
 
@@ -687,13 +695,21 @@
           const gdText = typeof packageMetadata.gd === "string"
             ? packageMetadata.gd
             : JSON.stringify(packageMetadata.gd || {});
-          packagePreview.innerHTML =
-            "<strong>Пакет прочитан</strong><br>" +
-            "ID: " + String(packageMetadata.id || "не указан").replace(/[<>]/g, "") + "<br>" +
-            "Имя: " + String(packageMetadata.name || "не указано").replace(/[<>]/g, "") + "<br>" +
-            "Geode: " + String(packageMetadata.geode || "не указан").replace(/[<>]/g, "") + "<br>" +
-            "GD: " + gdText.replace(/[<>]/g, "") + "<br>" +
-            "Библиотеки: " + libraries.length + " — выбери одну выше.";
+          packagePreview.textContent = "";
+          const previewTitle = document.createElement("strong");
+          previewTitle.textContent = "Пакет прочитан";
+          packagePreview.appendChild(previewTitle);
+          const previewRows = [
+            "ID: " + String(packageMetadata.id || "не указан"),
+            "Имя: " + String(packageMetadata.name || "не указано"),
+            "Geode: " + String(packageMetadata.geode || "не указан"),
+            "GD: " + gdText,
+            "Библиотеки: " + libraries.length + " — выбери одну выше."
+          ];
+          for (const row of previewRows) {
+            packagePreview.appendChild(document.createElement("br"));
+            packagePreview.appendChild(document.createTextNode(row));
+          }
           packageMessage("success", "Архив прочитан", "Найден mod.json и " + libraries.length + " библиотек. Файл пока не изменён.");
         } catch (error) {
           packageZip = null;
